@@ -9,6 +9,7 @@ export interface Instance {
   ref: string;
   url: string;
   startedAt: string;
+  buildId?: string;
 }
 
 const INSTANCES_DIR = join(REVU_HOME, 'instances');

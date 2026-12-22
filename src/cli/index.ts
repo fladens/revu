@@ -6,6 +6,8 @@ import { loadDiff } from '../core/diff.ts';
 import { targetFromOptions, type Target } from '../core/targets.ts';
 import { startServer } from '../server/server.ts';
 import { registerAgentCommands } from './agent.ts';
+import { freshInstance, isOutdated, waitForExit } from './instance.ts';
+import { BUILD_ID } from '../core/build.ts';
 
 const DEFAULT_PORT = 5491;
 
@@ -44,9 +46,12 @@ program
     await loadDiff(root, target);
 
     const existing = await findInstance(root);
-    if (existing && options.new) {
+    let preferredPort = Number(options.port);
+    if (existing && (options.new || isOutdated(existing))) {
+      if (!options.new && !options.quiet) console.log('revu was updated, restarting the running server…');
       process.kill(existing.pid, 'SIGTERM');
       await waitForExit(existing.pid);
+      if (options.port === String(DEFAULT_PORT)) preferredPort = existing.port;
     } else if (existing) {
       await setInstanceRef(root, target.key);
       const url = browserUrl(existing.port, target, options);
@@ -55,8 +60,16 @@ program
       return;
     }
 
-    const { server, port } = await startServer(root, Number(options.port));
-    await writeInstance({ pid: process.pid, port, repoRoot: root, ref: target.key, url: `http://localhost:${port}`, startedAt: new Date().toISOString() });
+    const { server, port } = await startServer(root, preferredPort);
+    await writeInstance({
+      pid: process.pid,
+      port,
+      repoRoot: root,
+      ref: target.key,
+      url: `http://localhost:${port}`,
+      startedAt: new Date().toISOString(),
+      buildId: BUILD_ID,
+    });
 
     const shutdown = async () => {
       await removeInstance(root);
@@ -77,7 +90,7 @@ program
   .option('--tour <id>', 'Open a tour')
   .action(async (ref: string | undefined, options: { tour?: string }) => {
     const root = await findRepoRoot(process.cwd());
-    const instance = await findInstance(root);
+    const instance = await freshInstance(root);
     if (!instance) throw new Error('No revu instance running for this repo. Start one with `revu`.');
     if (options.tour) {
       const url = `${instance.url}/?tour=${encodeURIComponent(options.tour)}`;
@@ -123,17 +136,6 @@ function browserUrl(port: number, target: Target, options: { unified?: boolean }
   if (options.unified) params.set('view', 'unified');
   const query = params.toString();
   return `http://localhost:${port}/${query ? `?${query}` : ''}`;
-}
-
-async function waitForExit(pid: number): Promise<void> {
-  for (let i = 0; i < 50; i++) {
-    try {
-      process.kill(pid, 0);
-    } catch {
-      return;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
 }
 
 program.parseAsync().catch((error: unknown) => {

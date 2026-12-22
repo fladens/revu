@@ -6,6 +6,7 @@ import { findRepoRoot } from '../core/git.ts';
 import { findInstance } from '../core/registry.ts';
 import { addReply, addThread, anchorLines, readStore, setThreadStatus, updateStore } from '../core/store.ts';
 import { parseTarget, type Target } from '../core/targets.ts';
+import { freshInstance } from './instance.ts';
 import { addTourStep, createTour, deleteTour, listTours, updateTour } from '../core/tours.ts';
 
 const GENERAL_FILE_PATH = '__general__';
@@ -185,7 +186,7 @@ function registerTourCommands(agent: Command): void {
       const updated = await updateTour(root, tourId, (current) => {
         current.status = 'ready';
       });
-      const instance = await findInstance(root);
+      const instance = await freshInstance(root);
       const url = instance ? `${instance.url}/?tour=${updated.id}` : null;
       print(options.json, { id: updated.id, url }, url ? `Tour ready: ${url}` : `Tour ${updated.id} ready. Start revu and run \`revu open --tour ${updated.id}\`.`);
     });
