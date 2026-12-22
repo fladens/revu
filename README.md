@@ -7,6 +7,7 @@ Local GitHub-style diff review in the browser, for you and your coding agents.
 - No virtualized scrolling: everything is rendered at its real height, live refreshes keep your scroll position, and collapsing a viewed file keeps its header in place
 - Split/unified view, word-level highlights, syntax highlighting (Shiki), light/dark/system theme
 - Live updates when the working tree or the comments change (agents write via the CLI)
+- Guided **tours**: steps with code excerpts (rendered as a diff where the code changed), the explanation below each excerpt, Mermaid diagrams and `goto:` links. Read them as a document or one step at a time in focus mode
 
 ## Install
 
@@ -44,13 +45,27 @@ revu agent resolve <id> [--summary "<text>"]
 revu agent dismiss <id> [--reason "<text>"]
 ```
 
-Agent commands work on the target last opened in the browser or CLI. Override it with `revu agent --target <ref> …`. Thread IDs accept 8-character prefixes. Agent skills (`revu-diff`, `revu-review`, `revu-resolve`) live in `skills/`.
+Tours:
+
+```sh
+revu agent [--target <ref>] tour create --title "<title>" --body-file intro.md
+revu agent tour step <id> --file <path> --line <n> --end-line <n> --title "<title>" --body - < step.md
+revu agent tour note <id> --title "<title>" --body "<markdown>"
+revu agent tour done <id>         # prints the URL
+revu agent tour list | delete <id>
+revu open --tour <id>
+```
+
+Bodies are markdown: fenced `mermaid` blocks render as diagrams and `` [`name`](goto:src/file.ts:10-20) `` links jump to the step covering that code.
+
+Agent commands work on the target last opened in the browser or CLI. Override it with `revu agent --target <ref> …`. Thread IDs accept 8-character prefixes. Agent skills (`revu-diff`, `revu-review`, `revu-resolve`, `revu-tour`) live in `skills/`.
 
 ## Data
 
 Everything lives in `~/.revu` (override with `REVU_HOME`):
 
 - `repos/<repo>-<hash>/<target>.json`: threads and viewed state for one repo and diff target
+- `repos/<repo>-<hash>/tours/<id>.json`: tours
 - `instances/<repo>-<hash>.json`: the running server for a repo
 
 ## Shortcuts

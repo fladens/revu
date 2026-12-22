@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import type { Command } from 'commander';
 import type { Author, Side, Thread, ThreadStatus } from '../shared/types.ts';
 import { loadDiff, loadRawPatch } from '../core/diff.ts';
@@ -5,6 +6,7 @@ import { findRepoRoot } from '../core/git.ts';
 import { findInstance } from '../core/registry.ts';
 import { addReply, addThread, anchorLines, readStore, setThreadStatus, updateStore } from '../core/store.ts';
 import { parseTarget, type Target } from '../core/targets.ts';
+import { addTourStep, createTour, deleteTour, listTours, updateTour } from '../core/tours.ts';
 
 const GENERAL_FILE_PATH = '__general__';
 
@@ -120,6 +122,113 @@ export function registerAgentCommands(program: Command): void {
     .action(async (threadId: string, options: { reason?: string }) => {
       await closeThread(agent, threadId, 'dismissed', options.reason);
     });
+
+  registerTourCommands(agent);
+}
+
+function registerTourCommands(agent: Command): void {
+  const tour = agent.command('tour').description('Create guided tours with code excerpts, explanations and diagrams');
+  const bodyOptions = (command: Command) =>
+    command.option('--body <markdown>', 'Markdown body ("-" reads stdin)').option('--body-file <path>', 'Read the markdown body from a file');
+
+  bodyOptions(
+    tour
+      .command('create')
+      .description('Start a new tour; the intro body is shown before the first step')
+      .requiredOption('--title <text>', 'Short tour title (3-6 words)')
+      .option('--json', 'Output as JSON'),
+  ).action(async (options: BodyOptions & { title: string; json?: boolean }) => {
+    const { root, target } = await context(agent);
+    const created = await createTour(root, { title: options.title, body: await readBody(options), targetKey: target.key });
+    print(options.json, created, `Created tour ${created.id} (${target.key})`);
+  });
+
+  bodyOptions(
+    tour
+      .command('step <tour-id>')
+      .description('Add a code step: an excerpt of a file with the explanation shown below it')
+      .requiredOption('--file <path>', 'File path relative to repo root')
+      .requiredOption('--line <n>', 'First line of the highlighted range')
+      .option('--end-line <n>', 'Last line of the highlighted range')
+      .requiredOption('--title <text>', 'Step title')
+      .option('--json', 'Output as JSON'),
+  ).action(async (tourId: string, options: BodyOptions & { file: string; line: string; endLine?: string; title: string; json?: boolean }) => {
+    const { root } = await context(agent);
+    const { step, tour: updated } = await addTourStep(root, tourId, {
+      title: options.title,
+      body: await readBody(options),
+      filePath: options.file,
+      startLine: Number(options.line),
+      endLine: Number(options.endLine ?? options.line),
+    });
+    print(options.json, step, `Added step ${updated.steps.length} to ${updated.id}: ${options.file}:${step.startLine}-${step.endLine}`);
+  });
+
+  bodyOptions(
+    tour
+      .command('note <tour-id>')
+      .description('Add a step without code, e.g. an overview or a diagram')
+      .requiredOption('--title <text>', 'Step title')
+      .option('--json', 'Output as JSON'),
+  ).action(async (tourId: string, options: BodyOptions & { title: string; json?: boolean }) => {
+    const { root } = await context(agent);
+    const { step, tour: updated } = await addTourStep(root, tourId, { title: options.title, body: await readBody(options) });
+    print(options.json, step, `Added note step ${updated.steps.length} to ${updated.id}`);
+  });
+
+  tour
+    .command('done <tour-id>')
+    .description('Mark the tour as ready and print its URL')
+    .option('--json', 'Output as JSON')
+    .action(async (tourId: string, options: { json?: boolean }) => {
+      const { root } = await context(agent);
+      const updated = await updateTour(root, tourId, (current) => {
+        current.status = 'ready';
+      });
+      const instance = await findInstance(root);
+      const url = instance ? `${instance.url}/?tour=${updated.id}` : null;
+      print(options.json, { id: updated.id, url }, url ? `Tour ready: ${url}` : `Tour ${updated.id} ready. Start revu and run \`revu open --tour ${updated.id}\`.`);
+    });
+
+  tour
+    .command('list')
+    .description('List tours of this repository')
+    .option('--json', 'Output as JSON')
+    .action(async (options: { json?: boolean }) => {
+      const { root } = await context(agent);
+      const tours = await listTours(root);
+      if (options.json) return console.log(JSON.stringify(tours, null, 2));
+      if (!tours.length) console.log('No tours.');
+      for (const item of tours) console.log(`  ${item.id}  ${item.status.padEnd(5)}  ${item.stepCount} steps  ${item.title}  (${item.targetKey})`);
+    });
+
+  tour
+    .command('delete <tour-id>')
+    .description('Delete a tour')
+    .action(async (tourId: string) => {
+      const { root } = await context(agent);
+      await deleteTour(root, tourId);
+      console.log(`Deleted tour ${tourId}`);
+    });
+}
+
+interface BodyOptions {
+  body?: string;
+  bodyFile?: string;
+}
+
+async function readBody(options: BodyOptions): Promise<string> {
+  if (options.bodyFile) return readFile(options.bodyFile, 'utf8');
+  if (options.body === '-') {
+    const chunks: Buffer[] = [];
+    for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
+    return Buffer.concat(chunks).toString('utf8');
+  }
+  return options.body ?? '';
+}
+
+function print(json: boolean | undefined, data: unknown, message: string): void {
+  console.log(json ? JSON.stringify(data, null, 2) : message);
 }
 
 async function closeThread(agent: Command, threadId: string, status: ThreadStatus, note?: string): Promise<void> {

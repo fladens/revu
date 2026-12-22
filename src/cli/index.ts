@@ -74,10 +74,17 @@ program
 program
   .command('open [ref]')
   .description('Open the browser for the running instance of this repo')
-  .action(async (ref?: string) => {
+  .option('--tour <id>', 'Open a tour')
+  .action(async (ref: string | undefined, options: { tour?: string }) => {
     const root = await findRepoRoot(process.cwd());
     const instance = await findInstance(root);
     if (!instance) throw new Error('No revu instance running for this repo. Start one with `revu`.');
+    if (options.tour) {
+      const url = `${instance.url}/?tour=${encodeURIComponent(options.tour)}`;
+      console.log(url);
+      await open(url);
+      return;
+    }
     const target = targetFromOptions(ref ? [ref] : [instance.ref]);
     await setInstanceRef(root, target.key);
     const url = browserUrl(instance.port, target, {});

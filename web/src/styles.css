@@ -293,3 +293,56 @@ table.split td.diff-marker:has(+ td.diff-code:hover) .add-comment-btn {
 .flash {
   animation: flash 1.2s ease-out;
 }
+
+.goto-link {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 0.05em 0.4em;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.goto-link:hover {
+  text-decoration: underline;
+}
+.goto-link:disabled {
+  cursor: default;
+  color: inherit;
+  background: var(--surface-3);
+  text-decoration: none;
+}
+.goto-link code {
+  background: none;
+  padding: 0;
+  color: inherit;
+}
+
+.mermaid-diagram {
+  width: 100%;
+}
+.mermaid-diagram svg {
+  display: block;
+  margin: 0 auto;
+  height: auto;
+}
+.mermaid-diagram-large svg {
+  max-width: none;
+  min-width: min(1100px, 85vw);
+}
+
+.is-focus.diff-num,
+.is-focus .diff-num {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+tr.is-focus:not(.row-add):not(.row-del) .diff-code,
+tr.is-focus:not(.row-add):not(.row-del) .diff-marker {
+  background: var(--accent-soft);
+}
+tr.is-focus .diff-num {
+  color: var(--fg);
+}
+
+.read-only .diff-num {
+  cursor: default;
+}

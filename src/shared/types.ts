@@ -108,3 +108,52 @@ export interface TargetSuggestion {
   key: string;
   label: string;
 }
+
+export type TourStepKind = 'code' | 'note';
+
+export interface TourStep {
+  id: string;
+  kind: TourStepKind;
+  title: string;
+  body: string;
+  filePath: string | null;
+  startLine: number | null;
+  endLine: number | null;
+  anchorContent: string[] | null;
+}
+
+export type TourStatus = 'draft' | 'ready';
+
+export interface Tour {
+  id: string;
+  title: string;
+  body: string;
+  targetKey: string;
+  status: TourStatus;
+  steps: TourStep[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TourSummary {
+  id: string;
+  title: string;
+  targetKey: string;
+  status: TourStatus;
+  stepCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TourFileSource {
+  path: string;
+  status: FileStatus | 'unchanged' | 'missing';
+  lines: DiffLine[];
+  hash: string;
+}
+
+export interface TourView {
+  tour: Tour;
+  target: TargetInfo;
+  files: Record<string, TourFileSource>;
+}

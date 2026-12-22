@@ -1,4 +1,4 @@
-import type { DiffFile, SessionState, Side, TargetSuggestion, Thread, ThreadStatus } from '../../../src/shared/types.ts';
+import type { DiffFile, SessionState, Side, TargetSuggestion, Thread, ThreadStatus, TourSummary, TourView } from '../../../src/shared/types.ts';
 
 async function request<T>(target: string, path: string, init?: { method?: string; body?: unknown; params?: Record<string, string> }): Promise<T> {
   const params = new URLSearchParams({ target, ...init?.params });
@@ -40,13 +40,17 @@ export const api = {
   setStatus: (target: string, threadId: string, status: ThreadStatus) =>
     request<Thread>(target, `/api/threads/${threadId}/status`, { method: 'POST', body: { status } }),
   deleteThread: (target: string, threadId: string) => request(target, `/api/threads/${threadId}`, { method: 'DELETE' }),
+  tours: () => request<TourSummary[]>('work', '/api/tours'),
+  tour: (id: string) => request<TourView>('work', `/api/tours/${encodeURIComponent(id)}`),
+  deleteTour: (id: string) => request('work', `/api/tours/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   openInEditor: (target: string, path: string, line?: number) =>
     request(target, '/api/open-in-editor', { method: 'POST', body: { path, line } }),
 };
 
-export function subscribe(target: string, onChange: () => void): () => void {
-  const source = new EventSource(`/api/events?${new URLSearchParams({ target })}`);
+export function subscribe(target: string, onChange: () => void, tour?: string): () => void {
+  const source = new EventSource(`/api/events?${new URLSearchParams(tour ? { target, tour } : { target })}`);
   source.addEventListener('diff', onChange);
   source.addEventListener('store', onChange);
+  source.addEventListener('tour', onChange);
   return () => source.close();
 }

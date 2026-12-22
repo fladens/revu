@@ -12,7 +12,7 @@ export function repoId(root: string): string {
 }
 
 export function storePath(root: string, targetKey: string): string {
-  return join(REVU_HOME, 'repos', repoId(root), `${encodeURIComponent(targetKey)}.json`);
+  return join(repoDir(root), `${encodeURIComponent(targetKey)}.json`);
 }
 
 export async function storeMtime(root: string, targetKey: string): Promise<number> {
@@ -40,10 +40,7 @@ export function updateStore<T>(root: string, targetKey: string, update: (data: S
   const next = previous.then(async () => {
     const data = await readStore(root, targetKey);
     const result = update(data);
-    await mkdir(dirname(path), { recursive: true });
-    const temporary = `${path}.${process.pid}.${Date.now()}.tmp`;
-    await writeFile(temporary, `${JSON.stringify(data, null, 2)}\n`);
-    await rename(temporary, path);
+    await writeJsonAtomic(path, data);
     return result;
   });
   writeQueues.set(
@@ -51,6 +48,17 @@ export function updateStore<T>(root: string, targetKey: string, update: (data: S
     next.catch(() => undefined),
   );
   return next;
+}
+
+export async function writeJsonAtomic(path: string, data: unknown): Promise<void> {
+  await mkdir(dirname(path), { recursive: true });
+  const temporary = `${path}.${process.pid}.${Date.now()}.tmp`;
+  await writeFile(temporary, `${JSON.stringify(data, null, 2)}\n`);
+  await rename(temporary, path);
+}
+
+export function repoDir(root: string): string {
+  return join(REVU_HOME, 'repos', repoId(root));
 }
 
 export function viewedStates(data: StoreData, files: DiffFile[]): Record<string, ViewedState> {

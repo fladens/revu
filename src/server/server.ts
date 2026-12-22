@@ -22,6 +22,7 @@ import {
   updateStore,
 } from '../core/store.ts';
 import { parseTarget } from '../core/targets.ts';
+import { deleteTour, listTours, loadTourView, tourMtime } from '../core/tours.ts';
 
 const POLL_INTERVAL_MS = 1500;
 
@@ -60,6 +61,7 @@ export interface RevuServer {
 export async function startServer(root: string, preferredPort: number): Promise<RevuServer> {
   const webDir = findWebDir();
   const watches = new Map<string, Watch>();
+  const tourWatches = new Map<string, { clients: Set<ServerResponse>; mtime: number }>();
 
   const server = createServer((request, response) => {
     handle(request, response).catch((error: unknown) => {
@@ -88,7 +90,14 @@ export async function startServer(root: string, preferredPort: number): Promise<
       }
       return sendJson(response, 200, await loadSession(root, targetKey, diff));
     }
-    if (route === 'GET /api/events') return openEventStream(targetKey, response);
+    if (route === 'GET /api/events') return openEventStream(targetKey, url.searchParams.get('tour'), response);
+    if (route === 'GET /api/tours') return sendJson(response, 200, await listTours(root));
+    const tourMatch = /^\/api\/tours\/([^/]+)$/.exec(url.pathname);
+    if (tourMatch && request.method === 'GET') return sendJson(response, 200, await loadTourView(root, tourMatch[1]));
+    if (tourMatch && request.method === 'DELETE') {
+      await deleteTour(root, tourMatch[1]);
+      return sendJson(response, 200, { ok: true });
+    }
     if (route === 'GET /api/targets') return sendJson(response, 200, await targetSuggestions(root));
     if (route === 'GET /api/file') {
       const path = requiredParam(url, 'path');
@@ -177,7 +186,7 @@ export async function startServer(root: string, preferredPort: number): Promise<
     throw new HttpError(404, `Unknown route: ${route}`);
   }
 
-  function openEventStream(targetKey: string, response: ServerResponse): void {
+  function openEventStream(targetKey: string, tourId: string | null, response: ServerResponse): void {
     response.writeHead(200, {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache',
@@ -194,11 +203,22 @@ export async function startServer(root: string, preferredPort: number): Promise<
       watch.clients.delete(response);
       if (watch.clients.size === 0) watches.delete(targetKey);
     });
+    if (!tourId) return;
+    let tourWatch = tourWatches.get(tourId);
+    if (!tourWatch) {
+      tourWatch = { clients: new Set(), mtime: 0 };
+      tourWatches.set(tourId, tourWatch);
+    }
+    tourWatch.clients.add(response);
+    response.on('close', () => {
+      tourWatch.clients.delete(response);
+      if (tourWatch.clients.size === 0) tourWatches.delete(tourId);
+    });
   }
 
   let polling = false;
   const poller = setInterval(async () => {
-    if (polling || watches.size === 0) return;
+    if (polling || (watches.size === 0 && tourWatches.size === 0)) return;
     polling = true;
     try {
       for (const [targetKey, watch] of watches) {
@@ -212,6 +232,11 @@ export async function startServer(root: string, preferredPort: number): Promise<
         }
         watch.storeMtime = mtime || -1;
         for (const event of events) for (const client of watch.clients) client.write(`event: ${event}\ndata: {}\n\n`);
+      }
+      for (const [tourId, tourWatch] of tourWatches) {
+        const mtime = await tourMtime(root, tourId);
+        if (tourWatch.mtime !== 0 && mtime !== tourWatch.mtime) for (const client of tourWatch.clients) client.write('event: tour\ndata: {}\n\n');
+        tourWatch.mtime = mtime || -1;
       }
     } finally {
       polling = false;

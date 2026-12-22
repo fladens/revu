@@ -8,20 +8,21 @@ import { FileCard } from './components/FileCard.tsx';
 import { ShortcutsDialog } from './components/ShortcutsDialog.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
 import { ThreadView } from './components/ThreadView.tsx';
-import { TopBar, type ThemePreference } from './components/TopBar.tsx';
+import { TopBar } from './components/TopBar.tsx';
 import { Button } from './components/ui.tsx';
 import { ReviewContext, type ReviewActions, type ReviewContextValue } from './context.ts';
 import { api, subscribe } from './lib/api.ts';
 import { isTyping } from './lib/format.ts';
 import { isFileHeaderAtTop, preserveScroll, scrollToFile, scrollToThread, topOffset } from './lib/scroll.ts';
 import { orderedOpenThreads } from './lib/threads.ts';
+import { nextTheme, useTheme } from './lib/theme.ts';
 
 export function App() {
   const [target, setTarget] = useState(() => new URLSearchParams(location.search).get('target') || 'work');
   const [session, setSession] = useState<SessionState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>(() => initialViewMode());
-  const [theme, setTheme] = useState<ThemePreference>(() => (localStorage.getItem('revu-theme') as ThemePreference | null) ?? 'system');
+  const [theme, setTheme] = useTheme();
   const [sidebarOpen, setSidebarOpen] = useState(() => localStorage.getItem('revu-sidebar') !== 'closed');
   const [collapseOverrides, setCollapseOverrides] = useState<Record<string, boolean>>({});
   const [activePath, setActivePath] = useState<string | null>(null);
@@ -72,15 +73,6 @@ export function App() {
       unsubscribe();
     };
   }, [target]);
-
-  useEffect(() => {
-    localStorage.setItem('revu-theme', theme);
-    const media = window.matchMedia('(prefers-color-scheme: dark)');
-    const apply = () => document.documentElement.classList.toggle('dark', theme === 'dark' || (theme === 'system' && media.matches));
-    apply();
-    media.addEventListener('change', apply);
-    return () => media.removeEventListener('change', apply);
-  }, [theme]);
 
   useEffect(() => {
     localStorage.setItem('revu-view', viewMode);
@@ -151,7 +143,7 @@ export function App() {
         X: () => toggleCollapseAll(),
         s: () => setViewMode('split'),
         u: () => setViewMode('unified'),
-        t: () => setTheme((value) => (value === 'system' ? 'light' : value === 'light' ? 'dark' : 'system')),
+        t: () => setTheme(nextTheme),
         b: () => setSidebarOpen((value) => !value),
         '/': () => {
           setSidebarOpen(true);

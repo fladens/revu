@@ -3,9 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 import type { SessionState, TargetSuggestion } from '../../../src/shared/types.ts';
 import { api } from '../lib/api.ts';
 import type { ViewMode } from './DiffTable.tsx';
+import { nextTheme as cycleTheme, type ThemePreference } from '../lib/theme.ts';
+import { TourMenu } from './TourMenu.tsx';
 import { IconButton } from './ui.tsx';
-
-export type ThemePreference = 'system' | 'light' | 'dark';
 
 interface TopBarProps {
   session: SessionState | null;
@@ -29,7 +29,6 @@ export function TopBar(props: TopBarProps) {
   const additions = session?.files.reduce((sum, file) => sum + file.additions, 0) ?? 0;
   const deletions = session?.files.reduce((sum, file) => sum + file.deletions, 0) ?? 0;
   const ThemeIcon = theme === 'system' ? Monitor : theme === 'light' ? Sun : Moon;
-  const nextTheme: ThemePreference = theme === 'system' ? 'light' : theme === 'light' ? 'dark' : 'system';
 
   return (
     <header className="sticky top-0 z-30 flex h-[var(--topbar-h)] items-center gap-3 border-b border-line bg-surface/95 px-3 backdrop-blur-md">
@@ -74,6 +73,7 @@ export function TopBar(props: TopBarProps) {
             </button>
           </div>
         )}
+        <TourMenu />
         <div className="flex rounded-lg border border-line bg-surface-2 p-0.5">
           <SegmentButton active={viewMode === 'split'} label="Split view (s)" onClick={() => props.onViewModeChange('split')}>
             <Columns2 className="size-3.5" />
@@ -82,7 +82,7 @@ export function TopBar(props: TopBarProps) {
             <Rows2 className="size-3.5" />
           </SegmentButton>
         </div>
-        <IconButton label={`Theme: ${theme} (t)`} onClick={() => props.onThemeChange(nextTheme)}>
+        <IconButton label={`Theme: ${theme} (t)`} onClick={() => props.onThemeChange(cycleTheme(theme))}>
           <ThemeIcon className="size-4" />
         </IconButton>
         <IconButton label="Keyboard shortcuts (?)" onClick={props.onShowShortcuts}>

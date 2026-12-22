@@ -24,6 +24,8 @@ interface DiffTableProps {
   onExpand: () => void;
   onGutterDown: (side: Side, line: number, extend: boolean) => void;
   onGutterEnter: (side: Side, line: number) => void;
+  readOnly?: boolean;
+  highlightClass?: string;
 }
 
 export function threadKey(side: Side, line: number): string {
@@ -38,10 +40,10 @@ export function DiffTable(props: DiffTableProps) {
 
 type TableProps = DiffTableProps & { words: Map<DiffLine, Range[]> };
 
-function UnifiedTable({ file, tokens, threadsAt, renderThread, selection, composer, isFull, onExpand, onGutterDown, onGutterEnter, words }: TableProps) {
+function UnifiedTable({ file, tokens, threadsAt, renderThread, selection, composer, isFull, onExpand, onGutterDown, onGutterEnter, words, readOnly, highlightClass = 'is-selected' }: TableProps) {
   const rows = unifiedRows(file);
   return (
-    <table className="diff-table unified">
+    <table className={`diff-table unified ${readOnly ? "read-only" : ""}`}>
       <colgroup>
         <col style={{ width: 50 }} />
         <col style={{ width: 50 }} />
@@ -57,16 +59,18 @@ function UnifiedTable({ file, tokens, threadsAt, renderThread, selection, compos
           const selected = isSelected(selection, side, number);
           const threads = collectThreads(threadsAt, line, line.type === 'context' ? ['old', 'new'] : [side]);
           const showComposer = selection && selection.side === side && selection.end === number && composer;
-          const gutterHandlers = {
-            onMouseDown: (event: React.MouseEvent) => {
-              event.preventDefault();
-              onGutterDown(side, number, event.shiftKey);
-            },
-            onMouseEnter: () => onGutterEnter(side, number),
-          };
+          const gutterHandlers = readOnly
+            ? {}
+            : {
+                onMouseDown: (event: React.MouseEvent) => {
+                  event.preventDefault();
+                  onGutterDown(side, number, event.shiftKey);
+                },
+                onMouseEnter: () => onGutterEnter(side, number),
+              };
           return (
             <Fragment key={`${line.oldNo}:${line.newNo}`}>
-              <tr className={`${rowClass(line)} ${selected ? 'is-selected' : ''}`} data-line={`${side}:${number}`}>
+              <tr className={`${rowClass(line)} ${selected ? highlightClass : ''}`} data-line={`${side}:${number}`}>
                 <td className="diff-num" {...gutterHandlers}>
                   {line.oldNo}
                 </td>
@@ -74,7 +78,7 @@ function UnifiedTable({ file, tokens, threadsAt, renderThread, selection, compos
                   {line.newNo}
                 </td>
                 <td className="diff-marker relative">
-                  <AddButton {...gutterHandlers} />
+                  {!readOnly && <AddButton {...gutterHandlers} />}
                   {marker(line)}
                 </td>
                 <td className="diff-code">
@@ -232,7 +236,7 @@ function ThreadRow({ colSpan, children }: { colSpan: number; children: ReactNode
   );
 }
 
-function AddButton(handlers: { onMouseDown: (event: React.MouseEvent) => void; onMouseEnter: () => void }) {
+function AddButton(handlers: { onMouseDown?: (event: React.MouseEvent) => void; onMouseEnter?: () => void }) {
   return (
     <span
       role="button"
