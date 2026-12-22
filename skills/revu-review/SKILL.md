@@ -29,7 +29,7 @@ Use `work` as the target for uncommitted changes. `--side old` is for comments o
 
 ### 1. Prepare
 
-1. Run `which revu`. If it is missing, tell the user to run `pnpm install && pnpm build && npm link` in `~/Documents/sources/revu` and stop.
+1. Run `which revu`. If it is missing, tell the user to install it with `npm install -g github:fladens/revu` and stop.
 2. Make sure a server runs for this repo, so the user can open the result later: run `revu list --json`. If no entry matches this repo's root, start one in the background with the Bash tool (`run_in_background: true`): `revu <ref> --no-open`.
 3. Get the diff with `revu agent --target <ref> diff`. It already resolves merge bases and includes untracked files.
 

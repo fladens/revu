@@ -29,6 +29,7 @@ const GROUPS: { title: string; items: [keys: string[], description: string][] }[
       [['u'], 'Unified view'],
       [['t'], 'Cycle theme'],
       [['b'], 'Toggle sidebar'],
+      [['a'], 'Toggle agent panel'],
       [['?'], 'Show shortcuts'],
     ],
   },

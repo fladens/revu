@@ -2,6 +2,7 @@ import { FileX2, Loader2, MessageSquarePlus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { SessionState, Thread } from '../../src/shared/types.ts';
+import { AgentPanel } from './components/AgentPanel.tsx';
 import { Composer } from './components/Composer.tsx';
 import type { ViewMode } from './components/DiffTable.tsx';
 import { FileCard } from './components/FileCard.tsx';
@@ -28,6 +29,7 @@ export function App() {
   const [collapseOverrides, setCollapseOverrides] = useState<Record<string, boolean>>({});
   const [activePath, setActivePath] = useState<string | null>(null);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const [agentOpen, setAgentOpen] = useState(() => localStorage.getItem('revu-agent') === 'open');
   const [generalComposer, setGeneralComposer] = useState(false);
   const [threadCursor, setThreadCursor] = useState<{ id: string; index: number } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -82,6 +84,10 @@ export function App() {
   useEffect(() => {
     localStorage.setItem('revu-sidebar', sidebarOpen ? 'open' : 'closed');
   }, [sidebarOpen]);
+
+  useEffect(() => {
+    localStorage.setItem('revu-agent', agentOpen ? 'open' : 'closed');
+  }, [agentOpen]);
 
   useEffect(() => {
     document.title = session ? `${session.target.label} · ${session.repo.name} · revu` : 'revu';
@@ -146,6 +152,7 @@ export function App() {
         u: () => setViewMode('unified'),
         t: () => setTheme(nextTheme),
         b: () => setSidebarOpen((value) => !value),
+        a: () => setAgentOpen((value) => !value),
         '/': () => {
           setSidebarOpen(true);
           requestAnimationFrame(() => searchRef.current?.focus());
@@ -293,6 +300,8 @@ export function App() {
         onThemeChange={setTheme}
         onToggleSidebar={() => setSidebarOpen((value) => !value)}
         onShowShortcuts={() => setShowShortcuts(true)}
+        agentOpen={agentOpen}
+        onToggleAgent={() => setAgentOpen((value) => !value)}
         onPreviousThread={() => navigateThreads(-1)}
         onNextThread={() => navigateThreads(1)}
       />
@@ -361,6 +370,20 @@ export function App() {
             </div>
           )}
         </main>
+        {agentOpen && (
+          <AgentPanel
+            onClose={() => setAgentOpen(false)}
+            onGoto={(goto) => scrollToFile(goto.path)}
+            context={
+              session && activePath
+                ? {
+                    label: activePath.split('/').pop() ?? activePath,
+                    prompt: `[revu] I'm reviewing ${activePath} (${session.target.label}, target "${session.target.key}") in revu.`,
+                  }
+                : null
+            }
+          />
+        )}
       </div>
       {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
       </ThreadActionsContext.Provider>

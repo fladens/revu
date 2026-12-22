@@ -33,7 +33,7 @@ All agent commands act on the diff target last opened in the browser. Add `--tar
 
 ## Steps
 
-1. Run `which revu`; if it is missing, tell the user how to install it (`pnpm install && pnpm build && npm link` in `~/Documents/sources/revu`) and stop.
+1. Run `which revu`; if it is missing, tell the user to install it with `npm install -g github:fladens/revu` and stop.
 2. Load open threads with `revu agent list --status open --json`. If a `thread-id` was given, keep only that thread. If none are open, say so and stop.
 3. Decide per thread:
    - `general` threads are overall remarks. Leave them alone unless they ask for a concrete change.

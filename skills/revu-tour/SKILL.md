@@ -43,7 +43,7 @@ revu agent tour list | delete <id>
 
 ### 1. Prepare
 
-1. Run `which revu`. If it is missing, tell the user to run `pnpm install && pnpm build && npm link` in `~/Documents/sources/revu` and stop.
+1. Run `which revu`. If it is missing, tell the user to install it with `npm install -g github:fladens/revu` and stop.
 2. Run `revu list --json`. If no entry's `repoRoot` matches this repo, start a server with the Bash tool and `run_in_background: true`: `revu --no-open`.
 
 ### 2. Decide the shape

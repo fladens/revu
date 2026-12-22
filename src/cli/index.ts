@@ -31,7 +31,7 @@ const program = new Command();
 program
   .name('revu')
   .description('Local GitHub-style diff review with comments and persistent viewed state')
-  .version('0.1.0')
+  .version('0.2.0')
   .argument('[refs...]', 'What to diff: nothing (uncommitted), staged, unstaged, <ref>, <a>..<b>, <a>...<b>')
   .option('--base <ref>', 'Base ref to compare from')
   .option('--compare <ref>', 'Ref to compare against base (default: working tree)')

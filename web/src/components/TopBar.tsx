@@ -1,10 +1,11 @@
-import { ChevronDown, ChevronUp, Columns2, GitBranch, Keyboard, Monitor, Moon, PanelLeft, Rows2, Sun } from 'lucide-react';
+import { Bot, ChevronDown, ChevronUp, Columns2, Keyboard, Monitor, Moon, PanelLeft, Rows2, Sun } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { SessionState, TargetSuggestion } from '../../../src/shared/types.ts';
 import { api } from '../lib/api.ts';
 import type { ViewMode } from './DiffTable.tsx';
 import { nextTheme as cycleTheme, type ThemePreference } from '../lib/theme.ts';
 import { TourMenu } from './TourMenu.tsx';
+import { WorktreeSwitcher } from './WorktreeSwitcher.tsx';
 import { IconButton } from './ui.tsx';
 
 interface TopBarProps {
@@ -20,6 +21,8 @@ interface TopBarProps {
   onThemeChange: (theme: ThemePreference) => void;
   onToggleSidebar: () => void;
   onShowShortcuts: () => void;
+  agentOpen: boolean;
+  onToggleAgent: () => void;
   onPreviousThread: () => void;
   onNextThread: () => void;
 }
@@ -40,15 +43,9 @@ export function TopBar(props: TopBarProps) {
         <span className="text-[14px] font-semibold tracking-tight">revu</span>
       </div>
       {session && (
-        <div className="flex min-w-0 items-center gap-1.5 text-[12.5px] text-fg-muted">
+        <div className="flex min-w-0 items-center gap-1 text-[12.5px] text-fg-muted">
           <span className="text-fg-subtle">/</span>
-          <span className="truncate font-medium text-fg">{session.repo.name}</span>
-          {session.repo.branch && (
-            <span className="inline-flex items-center gap-1 rounded-md bg-surface-2 px-1.5 py-0.5 font-mono text-[11.5px]">
-              <GitBranch className="size-3" />
-              {session.repo.branch}
-            </span>
-          )}
+          <WorktreeSwitcher repoName={session.repo.name} branch={session.repo.branch} />
         </div>
       )}
       <TargetPicker {...props} />
@@ -84,6 +81,9 @@ export function TopBar(props: TopBarProps) {
         </div>
         <IconButton label={`Theme: ${theme} (t)`} onClick={() => props.onThemeChange(cycleTheme(theme))}>
           <ThemeIcon className="size-4" />
+        </IconButton>
+        <IconButton label="Agent panel (a)" active={props.agentOpen} onClick={props.onToggleAgent}>
+          <Bot className="size-4" />
         </IconButton>
         <IconButton label="Keyboard shortcuts (?)" onClick={props.onShowShortcuts}>
           <Keyboard className="size-4" />

@@ -4,7 +4,7 @@ import { join, resolve, sep } from 'node:path';
 import { linesInRange, lastLineNumber } from '../shared/tour-lines.ts';
 import type { DiffLine, Tour, TourFileSource, TourStep, TourSummary, TourView } from '../shared/types.ts';
 import { loadDiff, loadFullFileDiff } from './diff.ts';
-import { git, resolveRef } from './git.ts';
+import { getRepoInfo, git, resolveRef } from './git.ts';
 import { repoDir, writeJsonAtomic } from './store.ts';
 import { describeTarget, parseTarget, type Target } from './targets.ts';
 
@@ -132,8 +132,8 @@ export async function loadTourView(root: string, idOrPrefix: string): Promise<To
   const tour = await findTour(root, idOrPrefix);
   const target = parseTarget(tour.targetKey);
   const paths = [...new Set(tour.steps.map((step) => step.filePath).filter((path): path is string => Boolean(path)))];
-  const sources = await Promise.all(paths.map((path) => loadFileSource(root, target, path)));
-  return { tour, target: describeTarget(target), files: Object.fromEntries(sources.map((source) => [source.path, source])) };
+  const [sources, repo] = await Promise.all([Promise.all(paths.map((path) => loadFileSource(root, target, path))), getRepoInfo(root)]);
+  return { tour, repo, target: describeTarget(target), files: Object.fromEntries(sources.map((source) => [source.path, source])) };
 }
 
 export async function loadFileSource(root: string, target: Target, path: string): Promise<TourFileSource> {

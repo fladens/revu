@@ -22,6 +22,9 @@ import {
   updateStore,
 } from '../core/store.ts';
 import { parseTarget } from '../core/targets.ts';
+import { agentEventStream, agentRequest, findAgent, listAgentSessions } from '../core/agents.ts';
+import { ensureInstance } from '../core/launch.ts';
+import { listWorktrees } from '../core/worktrees.ts';
 import { deleteTour, findTour, listTours, loadTourView, resolveStepId, tourMtime, updateTour } from '../core/tours.ts';
 
 const POLL_INTERVAL_MS = 1500;
@@ -92,6 +95,22 @@ export async function startServer(root: string, preferredPort: number): Promise<
     }
     if (route === 'GET /api/events') return openEventStream(targetKey, url.searchParams.get('tour'), response);
     if (route === 'GET /api/tours') return sendJson(response, 200, await listTours(root));
+    if (route === 'GET /api/agents') return sendJson(response, 200, await listAgentSessions(root));
+    if (route === 'GET /api/worktrees') return sendJson(response, 200, await listWorktrees(root));
+    const agentMatch = /^\/api\/agents\/(\d+)\/(transcript|events|prompt|abort)$/.exec(url.pathname);
+    if (agentMatch && request.method === 'GET') {
+      const agent = await findAgent(root, Number(agentMatch[1]));
+      if (agentMatch[2] === 'transcript') return sendJson(response, 200, await agentRequest(agent, 'GET', '/transcript'));
+      if (agentMatch[2] === 'events') {
+        const upstream = await agentEventStream(agent);
+        response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+        response.write('retry: 2000\n\n');
+        upstream.pipe(response);
+        response.on('close', () => upstream.destroy());
+        upstream.on('end', () => response.end());
+        return;
+      }
+    }
     const tourMatch = /^\/api\/tours\/([^/]+)$/.exec(url.pathname);
     if (tourMatch && request.method === 'GET') return sendJson(response, 200, await loadTourView(root, tourMatch[1]));
     if (tourMatch && request.method === 'DELETE') {
@@ -111,6 +130,19 @@ export async function startServer(root: string, preferredPort: number): Promise<
 
     const body = await readJson(request);
 
+    if (agentMatch && request.method === 'POST') {
+      assertSameOriginWrite(request);
+      const agent = await findAgent(root, Number(agentMatch[1]));
+      if (agentMatch[2] === 'prompt') return sendJson(response, 200, await agentRequest(agent, 'POST', '/prompt', { text: requiredString(body, 'text') }));
+      if (agentMatch[2] === 'abort') return sendJson(response, 200, await agentRequest(agent, 'POST', '/abort'));
+    }
+    if (route === 'POST /api/worktrees/open') {
+      const path = requiredString(body, 'path');
+      const worktree = (await listWorktrees(root)).find((candidate) => candidate.path === path);
+      if (!worktree) throw new HttpError(400, `Not a worktree of this repository: ${path}`);
+      const instance = worktree.current ? null : await ensureInstance(worktree.path);
+      return sendJson(response, 200, { url: instance?.url ?? null });
+    }
     if (route === 'POST /api/viewed') {
       const path = requiredString(body, 'path');
       const hash = body.viewed ? requiredString(body, 'hash') : null;

@@ -1,7 +1,9 @@
-import { ArrowLeft, ChevronLeft, ChevronRight, Focus, Loader2, MessageSquare, Monitor, Moon, PanelLeft, Route, ScrollText, Sun } from 'lucide-react';
+import { ArrowLeft, Bot, ChevronLeft, ChevronRight, Focus, Loader2, MessageSquare, Monitor, Moon, PanelLeft, Route, ScrollText, Sun } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { Thread, TourView } from '../../../src/shared/types.ts';
+import { AgentPanel } from '../components/AgentPanel.tsx';
 import { Markdown, type GotoTarget } from '../components/Markdown.tsx';
+import { WorktreeSwitcher } from '../components/WorktreeSwitcher.tsx';
 import { IconButton, Kbd } from '../components/ui.tsx';
 import { api, subscribe } from '../lib/api.ts';
 import { isTyping } from '../lib/format.ts';
@@ -21,6 +23,7 @@ export function TourPage({ tourId }: { tourId: string }) {
   const [active, setActive] = useState(() => Number(/^#step-(\d+)$/.exec(location.hash)?.[1] ?? 0));
   const [sidebarOpen, setSidebarOpen] = useState(() => localStorage.getItem('revu-sidebar') !== 'closed');
   const [composerFor, setComposerFor] = useState<string | null>(null);
+  const [agentOpen, setAgentOpen] = useState(() => localStorage.getItem('revu-agent') === 'open');
   const restored = useRef(false);
   const reloadRef = useRef<() => Promise<unknown>>(() => Promise.resolve());
   const latest = useRef({ view, mode, active });
@@ -63,6 +66,10 @@ export function TourPage({ tourId }: { tourId: string }) {
   useEffect(() => {
     localStorage.setItem('revu-tour-mode', mode);
   }, [mode]);
+
+  useEffect(() => {
+    localStorage.setItem('revu-agent', agentOpen ? 'open' : 'closed');
+  }, [agentOpen]);
 
   useEffect(() => {
     document.title = view ? `${view.tour.title} · tour · revu` : 'revu tour';
@@ -116,6 +123,7 @@ export function TourPage({ tourId }: { tourId: string }) {
         },
         t: () => setTheme(nextTheme),
         b: () => setSidebarOpen((value) => !value),
+        a: () => setAgentOpen((value) => !value),
       };
       const handler = handlers[event.key];
       if (!handler) return;
@@ -148,6 +156,19 @@ export function TourPage({ tourId }: { tourId: string }) {
     );
     if (index !== -1) go(index + 1);
     else openInEditor(target.path, target.startLine ?? undefined);
+  }
+
+  function agentContext() {
+    if (!view) return null;
+    const tourRef = `tour "${view.tour.title}" (id ${view.tour.id})`;
+    if (active === 0) return { label: `Tour: ${view.tour.title}`, prompt: `[revu] About ${tourRef}. Tour comments: \`revu agent tour comments ${view.tour.id}\`.` };
+    const step = steps[active - 1];
+    if (!step) return null;
+    const location = step.filePath ? ` — ${step.filePath}:${step.startLine}-${step.endLine}` : '';
+    return {
+      label: `Step ${active}: ${step.title}`,
+      prompt: `[revu] About ${tourRef}, step ${active} "${step.title}"${location}. Tour comments: \`revu agent tour comments ${view.tour.id}\`.`,
+    };
   }
 
   function openInEditor(path: string, line?: number) {
@@ -243,6 +264,12 @@ export function TourPage({ tourId }: { tourId: string }) {
         <a href={`/?${backParams}`} className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[12.5px] font-medium text-fg-muted hover:bg-surface-2 hover:text-fg">
           <ArrowLeft className="size-3.5" /> Review
         </a>
+        {view && (
+          <>
+            <span className="text-fg-subtle">/</span>
+            <WorktreeSwitcher repoName={view.repo.name} branch={view.repo.branch} />
+          </>
+        )}
         <span className="text-fg-subtle">/</span>
         <Route className="size-4 shrink-0 text-accent" />
         <span className="truncate text-[13.5px] font-semibold">{view?.tour.title ?? 'Tour'}</span>
@@ -275,6 +302,9 @@ export function TourPage({ tourId }: { tourId: string }) {
           </div>
           <IconButton label={`Theme: ${theme} (t)`} onClick={() => setTheme(nextTheme(theme))}>
             <ThemeIcon className="size-4" />
+          </IconButton>
+          <IconButton label="Agent panel (a)" active={agentOpen} onClick={() => setAgentOpen((value) => !value)}>
+            <Bot className="size-4" />
           </IconButton>
         </div>
       </header>
@@ -341,6 +371,7 @@ export function TourPage({ tourId }: { tourId: string }) {
             </div>
           )}
         </main>
+        {agentOpen && view && <AgentPanel onClose={() => setAgentOpen(false)} onGoto={handleGoto} context={agentContext()} />}
       </div>
     </ThreadActionsContext.Provider>
   );

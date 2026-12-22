@@ -157,6 +157,7 @@ export interface TourFileSource {
 
 export interface TourView {
   tour: Tour;
+  repo: RepoInfo;
   target: TargetInfo;
   files: Record<string, TourFileSource>;
 }

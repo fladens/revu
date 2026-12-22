@@ -1,3 +1,4 @@
+import type { AgentSession, ChatItem, WorktreeInfo } from '../../../src/shared/agent.ts';
 import type { DiffFile, SessionState, Side, TargetSuggestion, Thread, ThreadStatus, TourSummary, TourView } from '../../../src/shared/types.ts';
 
 async function request<T>(target: string, path: string, init?: { method?: string; body?: unknown; params?: Record<string, string> }): Promise<T> {
@@ -54,6 +55,12 @@ export const api = {
       setStatus: (threadId: string, status: ThreadStatus) => request<Thread>('work', `${base}/${threadId}/status`, { method: 'POST', body: { status } }),
     };
   },
+  agents: () => request<AgentSession[]>('work', '/api/agents'),
+  agentTranscript: (pid: number) => request<{ items: ChatItem[] }>('work', `/api/agents/${pid}/transcript`),
+  agentPrompt: (pid: number, text: string) => request<{ ok: boolean; queued: boolean }>('work', `/api/agents/${pid}/prompt`, { method: 'POST', body: { text } }),
+  agentAbort: (pid: number) => request('work', `/api/agents/${pid}/abort`, { method: 'POST', body: {} }),
+  worktrees: () => request<WorktreeInfo[]>('work', '/api/worktrees'),
+  openWorktree: (path: string) => request<{ url: string | null }>('work', '/api/worktrees/open', { method: 'POST', body: { path } }),
   openInEditor: (target: string, path: string, line?: number) =>
     request(target, '/api/open-in-editor', { method: 'POST', body: { path, line } }),
 };
