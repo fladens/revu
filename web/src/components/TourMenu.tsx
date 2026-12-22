@@ -47,6 +47,7 @@ export function TourMenu() {
                     <span className="block truncate text-[13px] font-medium text-fg">{tour.title}</span>
                     <span className="block truncate text-[11.5px] text-fg-subtle">
                       {tour.stepCount} steps · {tour.targetKey} · {relativeTime(tour.updatedAt)}
+                      {tour.openThreads > 0 && ` · ${tour.openThreads} open ${tour.openThreads === 1 ? 'comment' : 'comments'}`}
                       {tour.status === 'draft' && ' · draft'}
                     </span>
                   </a>

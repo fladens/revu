@@ -20,6 +20,12 @@ revu agent [--target <ref>] tour create --title "<3-6 words>" --body-file <file>
 revu agent tour step <id> --file <path> --line <n> --end-line <n> --title "<title>" --body-file <file>
 revu agent tour note <id> --title "<title>" --body-file <file>
 revu agent tour done <id>                                                          # prints the URL
+revu agent tour update <id> <step-number> [--title …] [--body …|--body-file …] [--file … --line … --end-line …]
+revu agent tour comments <id> [--status open] [--json]     # comments the user left on steps
+revu agent tour reply <id> <thread-id> --body "<text>"
+revu agent tour resolve <id> <thread-id> [--summary "<answer or what changed>"]
+revu agent tour dismiss <id> <thread-id> [--reason "<text>"]
+revu agent tour comment <id> --step <number|intro> --body "<text>"
 revu agent tour list | delete <id>
 ```
 
@@ -73,4 +79,15 @@ If the question is too broad for that size, narrow it and say in the intro what 
 
 ### 5. Hand over
 
-Open the URL printed by `tour done` (or run `revu open --tour <id>`) and tell the user the tour is ready. Mention the **Focus** mode (one step at a time, ←/→) and the **Document** mode (everything on one page, j/k).
+Open the URL printed by `tour done` (or run `revu open --tour <id>`) and tell the user the tour is ready. Mention the **Focus** mode (one step at a time, ←/→) and the **Document** mode (everything on one page, j/k), and that they can comment on any step (`c`) and ask you to answer.
+
+## Answering comments on a tour
+
+When the user says they left comments on a tour (or asks you to "answer the tour comments"):
+
+1. Find the tour (`revu agent tour list` shows open comment counts) and load `revu agent tour comments <id> --status open --json`. Each thread has `stepNumber` (0 = intro), `stepTitle`, `stepFile`, `stepLines` and the `comments`.
+2. For each thread, re-read the code around that step, then:
+   - **Question**: answer it with `tour resolve <id> <thread-id> --summary "<answer>"`. Use markdown, `goto:` links and Mermaid diagrams where they help.
+   - **The step is unclear, wrong or missing something**: fix the step with `tour update` (new body, title or range; add a step with `tour step`/`tour note` if needed), then resolve with a summary of what changed. Steps added later appear at the end; mention that in the summary.
+   - **Needs the user's input**: `tour reply` with your question and leave the thread open.
+3. Tell the user what you answered or changed; the browser updates live.

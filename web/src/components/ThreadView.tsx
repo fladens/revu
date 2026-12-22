@@ -1,7 +1,7 @@
 import { Bot, Check, ChevronRight, CircleSlash, MoreHorizontal, Pencil, RotateCcw, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import type { Comment, Thread } from '../../../src/shared/types.ts';
-import { useReview } from '../context.ts';
+import { useThreadActions } from '../thread-actions.ts';
 import { initials, relativeTime, splitSeverity, type Severity } from '../lib/format.ts';
 import { Composer } from './Composer.tsx';
 import { Markdown } from './Markdown.tsx';
@@ -21,7 +21,7 @@ interface ThreadViewProps {
 }
 
 export function ThreadView({ thread, label, outdated }: ThreadViewProps) {
-  const { actions } = useReview();
+  const actions = useThreadActions();
   const isOpen = thread.status === 'open';
   const [expanded, setExpanded] = useState(isOpen);
   const [replying, setReplying] = useState(false);
@@ -123,7 +123,7 @@ export function ThreadView({ thread, label, outdated }: ThreadViewProps) {
 }
 
 function CommentItem({ thread, comment, body }: { thread: Thread; comment: Comment; body: string }) {
-  const { actions } = useReview();
+  const actions = useThreadActions();
   const [editing, setEditing] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const isAgent = comment.author.type === 'agent';

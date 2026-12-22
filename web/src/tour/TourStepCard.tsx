@@ -14,9 +14,10 @@ interface TourStepCardProps {
   onGoto: (target: GotoTarget) => void;
   onOpenInEditor: (path: string, line?: number) => void;
   reviewUrl: (path: string) => string;
+  footer: React.ReactNode;
 }
 
-export function TourStepCard({ step, number, source, context, active, onGoto, onOpenInEditor, reviewUrl }: TourStepCardProps) {
+export function TourStepCard({ step, number, source, context, active, onGoto, onOpenInEditor, reviewUrl, footer }: TourStepCardProps) {
   const isCode = step.kind === 'code' && step.filePath && step.startLine !== null && step.endLine !== null;
   const current = isCode && source ? linesInRange(source, step.startLine!, step.endLine!) : null;
   const drifted = Boolean(current && step.anchorContent && current.join('\n') !== step.anchorContent.join('\n'));
@@ -82,6 +83,7 @@ export function TourStepCard({ step, number, source, context, active, onGoto, on
           <Markdown onGoto={onGoto}>{step.body}</Markdown>
         </div>
       )}
+      {footer}
     </article>
   );
 }

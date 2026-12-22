@@ -11,6 +11,7 @@ import { ThreadView } from './components/ThreadView.tsx';
 import { TopBar } from './components/TopBar.tsx';
 import { Button } from './components/ui.tsx';
 import { ReviewContext, type ReviewActions, type ReviewContextValue } from './context.ts';
+import { ThreadActionsContext } from './thread-actions.ts';
 import { api, subscribe } from './lib/api.ts';
 import { isTyping } from './lib/format.ts';
 import { isFileHeaderAtTop, preserveScroll, scrollToFile, scrollToThread, topOffset } from './lib/scroll.ts';
@@ -278,6 +279,7 @@ export function App() {
 
   return (
     <ReviewContext.Provider value={contextValue}>
+      <ThreadActionsContext.Provider value={actionsRef.current}>
       <TopBar
         session={session}
         target={target}
@@ -361,6 +363,7 @@ export function App() {
         </main>
       </div>
       {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
+      </ThreadActionsContext.Provider>
     </ReviewContext.Provider>
   );
 }

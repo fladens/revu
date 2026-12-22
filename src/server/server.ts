@@ -22,7 +22,7 @@ import {
   updateStore,
 } from '../core/store.ts';
 import { parseTarget } from '../core/targets.ts';
-import { deleteTour, listTours, loadTourView, tourMtime } from '../core/tours.ts';
+import { deleteTour, findTour, listTours, loadTourView, resolveStepId, tourMtime, updateTour } from '../core/tours.ts';
 
 const POLL_INTERVAL_MS = 1500;
 
@@ -139,6 +139,38 @@ export async function startServer(root: string, preferredPort: number): Promise<
         }),
       );
       return sendJson(response, 200, thread);
+    }
+
+    const tourThreadMatch = /^\/api\/tours\/([^/]+)\/threads(?:\/([^/]+)(?:\/(comments|status)(?:\/([^/]+))?)?)?$/.exec(url.pathname);
+    if (tourThreadMatch) {
+      const [, tourId, threadId, sub, commentId] = tourThreadMatch;
+      const author = await userAuthor(root);
+      if (request.method === 'POST' && !threadId) {
+        const tour = await findTour(root, tourId);
+        const stepId = resolveStepId(tour, requiredString(body, 'stepId'));
+        let created: unknown;
+        await updateTour(root, tour.id, (current) => {
+          created = addThread(current, { kind: 'general', filePath: null, body: requiredString(body, 'body'), author, stepId });
+        });
+        return sendJson(response, 200, created);
+      }
+      if (threadId) {
+        let result: unknown = { ok: true };
+        await updateTour(root, tourId, (tour) => {
+          if (request.method === 'DELETE' && !sub) deleteThread(tour, threadId);
+          else if (request.method === 'POST' && sub === 'comments' && !commentId) {
+            result = addReply(tour, threadId, author, requiredString(body, 'body'));
+            if (body.reopen) setThreadStatus(tour, threadId, 'open');
+          } else if (request.method === 'PATCH' && sub === 'comments' && commentId) result = editComment(tour, threadId, commentId, requiredString(body, 'body'));
+          else if (request.method === 'DELETE' && sub === 'comments' && commentId) deleteComment(tour, threadId, commentId);
+          else if (request.method === 'POST' && sub === 'status') {
+            const status = requiredString(body, 'status') as ThreadStatus;
+            if (!['open', 'resolved', 'dismissed'].includes(status)) throw new HttpError(400, `Invalid status: ${status}`);
+            result = setThreadStatus(tour, threadId, status);
+          } else throw new HttpError(404, `Unknown route: ${route}`);
+        });
+        return sendJson(response, 200, result);
+      }
     }
 
     const threadMatch = /^\/api\/threads\/([^/]+)(?:\/(comments|status)(?:\/([^/]+))?)?$/.exec(url.pathname);

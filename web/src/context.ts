@@ -1,13 +1,10 @@
 import { createContext, useContext } from 'react';
-import type { Author, DiffFile, ThreadStatus } from '../../src/shared/types.ts';
+import type { Author, DiffFile } from '../../src/shared/types.ts';
 import type { NewThread } from './lib/api.ts';
+import type { ThreadActions } from './thread-actions.ts';
 
-export interface ReviewActions {
+export interface ReviewActions extends ThreadActions {
   createThread: (input: NewThread) => Promise<unknown>;
-  reply: (threadId: string, body: string, reopen?: boolean) => Promise<unknown>;
-  setStatus: (threadId: string, status: ThreadStatus) => Promise<unknown>;
-  editComment: (threadId: string, commentId: string, body: string) => Promise<unknown>;
-  deleteComment: (threadId: string, commentId: string) => Promise<unknown>;
   toggleViewed: (file: DiffFile) => void;
   toggleCollapsed: (path: string) => void;
   openInEditor: (path: string, line?: number) => void;

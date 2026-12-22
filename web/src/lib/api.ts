@@ -43,6 +43,17 @@ export const api = {
   tours: () => request<TourSummary[]>('work', '/api/tours'),
   tour: (id: string) => request<TourView>('work', `/api/tours/${encodeURIComponent(id)}`),
   deleteTour: (id: string) => request('work', `/api/tours/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  tourThreads: (tourId: string) => {
+    const base = `/api/tours/${encodeURIComponent(tourId)}/threads`;
+    return {
+      create: (stepId: string, body: string) => request<Thread>('work', base, { method: 'POST', body: { stepId, body } }),
+      reply: (threadId: string, body: string, reopen = false) => request<Thread>('work', `${base}/${threadId}/comments`, { method: 'POST', body: { body, reopen } }),
+      editComment: (threadId: string, commentId: string, body: string) =>
+        request<Thread>('work', `${base}/${threadId}/comments/${commentId}`, { method: 'PATCH', body: { body } }),
+      deleteComment: (threadId: string, commentId: string) => request('work', `${base}/${threadId}/comments/${commentId}`, { method: 'DELETE' }),
+      setStatus: (threadId: string, status: ThreadStatus) => request<Thread>('work', `${base}/${threadId}/status`, { method: 'POST', body: { status } }),
+    };
+  },
   openInEditor: (target: string, path: string, line?: number) =>
     request(target, '/api/open-in-editor', { method: 'POST', body: { path, line } }),
 };

@@ -7,7 +7,7 @@ import { findInstance } from '../core/registry.ts';
 import { addReply, addThread, anchorLines, readStore, setThreadStatus, updateStore } from '../core/store.ts';
 import { parseTarget, type Target } from '../core/targets.ts';
 import { freshInstance } from './instance.ts';
-import { addTourStep, createTour, deleteTour, listTours, updateTour } from '../core/tours.ts';
+import { addTourStep, createTour, deleteTour, findTour, listTours, resolveStepId, updateTour, updateTourStep } from '../core/tours.ts';
 
 const GENERAL_FILE_PATH = '__general__';
 
@@ -191,6 +191,96 @@ function registerTourCommands(agent: Command): void {
       print(options.json, { id: updated.id, url }, url ? `Tour ready: ${url}` : `Tour ${updated.id} ready. Start revu and run \`revu open --tour ${updated.id}\`.`);
     });
 
+  bodyOptions(
+    tour
+      .command('update <tour-id> <step>')
+      .description('Change a step (step number or id): title, body, or code range')
+      .option('--title <text>', 'New title')
+      .option('--file <path>', 'New file')
+      .option('--line <n>', 'New first line')
+      .option('--end-line <n>', 'New last line'),
+  ).action(async (tourId: string, stepRef: string, options: BodyOptions & { title?: string; file?: string; line?: string; endLine?: string }) => {
+    const { root } = await context(agent);
+    const hasBody = options.body !== undefined || options.bodyFile !== undefined;
+    const { step } = await updateTourStep(root, tourId, stepRef, {
+      title: options.title,
+      body: hasBody ? await readBody(options) : undefined,
+      filePath: options.file,
+      startLine: options.line === undefined ? undefined : Number(options.line),
+      endLine: options.endLine === undefined ? undefined : Number(options.endLine),
+    });
+    console.log(`Updated step ${step.id}${step.filePath ? ` (${step.filePath}:${step.startLine}-${step.endLine})` : ''}`);
+  });
+
+  tour
+    .command('comments <tour-id>')
+    .description('List comment threads on the steps of a tour')
+    .option('--status <status>', 'Filter by status (open, resolved, dismissed)')
+    .option('--json', 'Output as JSON')
+    .action(async (tourId: string, options: { status?: ThreadStatus; json?: boolean }) => {
+      const { root } = await context(agent);
+      const current = await findTour(root, tourId);
+      const threads = current.threads
+        .filter((thread) => !options.status || thread.status === options.status)
+        .map((thread) => {
+          const index = current.steps.findIndex((step) => step.id === thread.stepId);
+          const step = current.steps[index];
+          return { ...thread, stepNumber: index === -1 ? 0 : index + 1, stepTitle: step?.title ?? 'Introduction', stepFile: step?.filePath ?? null, stepLines: step ? [step.startLine, step.endLine] : null };
+        });
+      if (options.json) return console.log(JSON.stringify(threads, null, 2));
+      console.log(`Tour ${current.id} — ${threads.length} thread(s)`);
+      for (const thread of threads) {
+        const first = thread.comments[0];
+        const replies = thread.comments.length > 1 ? ` [+${thread.comments.length - 1} replies]` : '';
+        console.log(`  ${thread.id.slice(0, 8)}  ${thread.status.padEnd(9)} step ${thread.stepNumber} (${thread.stepTitle})  ${first?.author.name ?? ''}: ${first?.body.split('\n')[0].slice(0, 90) ?? ''}${replies}`);
+      }
+    });
+
+  bodyOptions(
+    tour
+      .command('comment <tour-id>')
+      .description('Comment on a step (number, id, or "intro")')
+      .requiredOption('--step <step>', 'Step number, step id, or "intro"'),
+  ).action(async (tourId: string, options: BodyOptions & { step: string }) => {
+    const { root } = await context(agent);
+    const current = await findTour(root, tourId);
+    const stepId = resolveStepId(current, options.step);
+    const body = await readBody(options);
+    if (!body.trim()) throw new Error('--body is required');
+    let id = '';
+    await updateTour(root, current.id, (data) => {
+      id = addThread(data, { kind: 'general', filePath: null, body, author: author(agent), stepId }).id;
+    });
+    console.log(`Created thread ${id.slice(0, 8)} on step ${options.step}`);
+  });
+
+  bodyOptions(tour.command('reply <tour-id> <thread-id>').description('Reply to a comment on a tour')).action(async (tourId: string, threadId: string, options: BodyOptions) => {
+    const { root } = await context(agent);
+    const body = await readBody(options);
+    if (!body.trim()) throw new Error('--body is required');
+    await updateTour(root, tourId, (data) => addReply(data, threadId, author(agent), body));
+    console.log(`Replied to ${threadId}`);
+  });
+
+  for (const [name, status, flag] of [
+    ['resolve', 'resolved', 'summary'],
+    ['dismiss', 'dismissed', 'reason'],
+  ] as const) {
+    tour
+      .command(`${name} <tour-id> <thread-id>`)
+      .description(`${name === 'resolve' ? 'Resolve' : 'Dismiss'} a comment on a tour`)
+      .option(`--${flag} <text>`, name === 'resolve' ? 'Answer or what was changed' : 'Why it is dismissed')
+      .action(async (tourId: string, threadId: string, options: Record<string, string | undefined>) => {
+        const { root } = await context(agent);
+        const note = options[flag];
+        await updateTour(root, tourId, (data) => {
+          if (note) addReply(data, threadId, author(agent), note);
+          setThreadStatus(data, threadId, status, note ?? null);
+        });
+        console.log(`${name === 'resolve' ? 'Resolved' : 'Dismissed'} ${threadId}`);
+      });
+  }
+
   tour
     .command('list')
     .description('List tours of this repository')
@@ -200,7 +290,7 @@ function registerTourCommands(agent: Command): void {
       const tours = await listTours(root);
       if (options.json) return console.log(JSON.stringify(tours, null, 2));
       if (!tours.length) console.log('No tours.');
-      for (const item of tours) console.log(`  ${item.id}  ${item.status.padEnd(5)}  ${item.stepCount} steps  ${item.title}  (${item.targetKey})`);
+      for (const item of tours) console.log(`  ${item.id}  ${item.status.padEnd(5)}  ${item.stepCount} steps  ${item.openThreads} open comments  ${item.title}  (${item.targetKey})`);
     });
 
   tour

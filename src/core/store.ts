@@ -75,6 +75,10 @@ export function setViewed(data: StoreData, path: string, hash: string | null): v
   else delete data.viewed[path];
 }
 
+export interface ThreadContainer {
+  threads: Thread[];
+}
+
 export interface NewThreadInput {
   kind: Thread['kind'];
   filePath: string | null;
@@ -84,9 +88,10 @@ export interface NewThreadInput {
   anchorContent?: string[] | null;
   body: string;
   author: Author;
+  stepId?: string;
 }
 
-export function addThread(data: StoreData, input: NewThreadInput): Thread {
+export function addThread(data: ThreadContainer, input: NewThreadInput): Thread {
   const now = new Date().toISOString();
   const isLine = input.kind === 'line';
   const thread: Thread = {
@@ -102,19 +107,20 @@ export function addThread(data: StoreData, input: NewThreadInput): Thread {
     resolution: null,
     createdAt: now,
     updatedAt: now,
+    ...(input.stepId ? { stepId: input.stepId } : {}),
   };
   data.threads.push(thread);
   return thread;
 }
 
-export function findThread(data: StoreData, idOrPrefix: string): Thread {
+export function findThread(data: ThreadContainer, idOrPrefix: string): Thread {
   const matches = data.threads.filter((thread) => thread.id === idOrPrefix || thread.id.startsWith(idOrPrefix));
   if (matches.length === 0) throw new Error(`Thread not found: ${idOrPrefix}`);
   if (matches.length > 1) throw new Error(`Thread id prefix is ambiguous: ${idOrPrefix}`);
   return matches[0];
 }
 
-export function addReply(data: StoreData, threadId: string, author: Author, body: string): Thread {
+export function addReply(data: ThreadContainer, threadId: string, author: Author, body: string): Thread {
   const thread = findThread(data, threadId);
   const now = new Date().toISOString();
   thread.comments.push({ id: randomUUID(), author, body, createdAt: now, updatedAt: now });
@@ -122,7 +128,7 @@ export function addReply(data: StoreData, threadId: string, author: Author, body
   return thread;
 }
 
-export function setThreadStatus(data: StoreData, threadId: string, status: ThreadStatus, resolution: string | null = null): Thread {
+export function setThreadStatus(data: ThreadContainer, threadId: string, status: ThreadStatus, resolution: string | null = null): Thread {
   const thread = findThread(data, threadId);
   thread.status = status;
   thread.resolution = status === 'open' ? null : resolution;
@@ -130,12 +136,12 @@ export function setThreadStatus(data: StoreData, threadId: string, status: Threa
   return thread;
 }
 
-export function deleteThread(data: StoreData, threadId: string): void {
+export function deleteThread(data: ThreadContainer, threadId: string): void {
   const thread = findThread(data, threadId);
   data.threads = data.threads.filter((candidate) => candidate.id !== thread.id);
 }
 
-export function editComment(data: StoreData, threadId: string, commentId: string, body: string): Thread {
+export function editComment(data: ThreadContainer, threadId: string, commentId: string, body: string): Thread {
   const thread = findThread(data, threadId);
   const comment = thread.comments.find((candidate) => candidate.id === commentId);
   if (!comment) throw new Error(`Comment not found: ${commentId}`);
@@ -145,7 +151,7 @@ export function editComment(data: StoreData, threadId: string, commentId: string
   return thread;
 }
 
-export function deleteComment(data: StoreData, threadId: string, commentId: string): void {
+export function deleteComment(data: ThreadContainer, threadId: string, commentId: string): void {
   const thread = findThread(data, threadId);
   thread.comments = thread.comments.filter((comment) => comment.id !== commentId);
   if (thread.comments.length === 0) deleteThread(data, thread.id);

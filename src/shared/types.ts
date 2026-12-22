@@ -67,6 +67,7 @@ export interface Thread {
   resolution: string | null;
   createdAt: string;
   updatedAt: string;
+  stepId?: string;
 }
 
 export interface ViewedEntry {
@@ -131,6 +132,7 @@ export interface Tour {
   targetKey: string;
   status: TourStatus;
   steps: TourStep[];
+  threads: Thread[];
   createdAt: string;
   updatedAt: string;
 }
@@ -141,6 +143,7 @@ export interface TourSummary {
   targetKey: string;
   status: TourStatus;
   stepCount: number;
+  openThreads: number;
   createdAt: string;
   updatedAt: string;
 }

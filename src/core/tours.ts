@@ -27,6 +27,7 @@ export async function listTours(root: string): Promise<TourSummary[]> {
       targetKey: tour.targetKey,
       status: tour.status,
       stepCount: tour.steps.length,
+      openThreads: tour.threads.filter((thread) => thread.status === 'open').length,
       createdAt: tour.createdAt,
       updatedAt: tour.updatedAt,
     }))
@@ -51,7 +52,7 @@ export async function tourMtime(root: string, id: string): Promise<number> {
 
 export async function createTour(root: string, input: { title: string; body: string; targetKey: string }): Promise<Tour> {
   const now = new Date().toISOString();
-  const tour: Tour = { id: randomUUID().slice(0, 8), title: input.title, body: input.body, targetKey: input.targetKey, status: 'draft', steps: [], createdAt: now, updatedAt: now };
+  const tour: Tour = { id: randomUUID().slice(0, 8), title: input.title, body: input.body, targetKey: input.targetKey, status: 'draft', steps: [], threads: [], createdAt: now, updatedAt: now };
   await writeJsonAtomic(tourPath(root, tour.id), tour);
   return tour;
 }
@@ -80,20 +81,51 @@ export interface NewStepInput {
 export async function addTourStep(root: string, idOrPrefix: string, input: NewStepInput): Promise<{ tour: Tour; step: TourStep }> {
   const tour = await findTour(root, idOrPrefix);
   const step: TourStep = { id: randomUUID().slice(0, 8), kind: 'note', title: input.title, body: input.body, filePath: null, startLine: null, endLine: null, anchorContent: null };
-
-  if (input.filePath) {
-    const startLine = input.startLine ?? 1;
-    const endLine = input.endLine ?? startLine;
-    if (!Number.isInteger(startLine) || !Number.isInteger(endLine) || startLine < 1 || endLine < startLine) throw new Error('Invalid line range');
-    const source = await loadFileSource(root, parseTarget(tour.targetKey), input.filePath);
-    if (source.status === 'missing') throw new Error(`File not found in ${tour.targetKey}: ${input.filePath}`);
-    const last = lastLineNumber(source);
-    if (endLine > last) throw new Error(`${input.filePath} has ${last} lines; range ${startLine}-${endLine} is out of bounds`);
-    Object.assign(step, { kind: 'code', filePath: input.filePath, startLine, endLine, anchorContent: linesInRange(source, startLine, endLine) });
-  }
-
+  if (input.filePath) Object.assign(step, await codeAnchor(root, tour, input.filePath, input.startLine, input.endLine));
   const updated = await updateTour(root, tour.id, (current) => current.steps.push(step));
   return { tour: updated, step };
+}
+
+export async function updateTourStep(root: string, idOrPrefix: string, stepRef: string, input: Partial<NewStepInput>): Promise<{ tour: Tour; step: TourStep }> {
+  const tour = await findTour(root, idOrPrefix);
+  const existing = findStep(tour, stepRef);
+  if (!existing) throw new Error(`Step not found: ${stepRef}`);
+  const changes: Partial<TourStep> = {};
+  if (input.title !== undefined) changes.title = input.title;
+  if (input.body !== undefined) changes.body = input.body;
+  const filePath = input.filePath ?? existing.filePath;
+  if (filePath && (input.filePath !== undefined || input.startLine !== undefined || input.endLine !== undefined)) {
+    const startLine = input.startLine ?? existing.startLine ?? 1;
+    Object.assign(changes, await codeAnchor(root, tour, filePath, startLine, input.endLine ?? (input.startLine !== undefined ? startLine : (existing.endLine ?? startLine))));
+  }
+  let step = existing;
+  const updated = await updateTour(root, tour.id, (current) => {
+    step = Object.assign(current.steps.find((candidate) => candidate.id === existing.id)!, changes);
+  });
+  return { tour: updated, step };
+}
+
+export function findStep(tour: Tour, ref: string): TourStep | null {
+  if (/^\d+$/.test(ref)) return tour.steps[Number(ref) - 1] ?? null;
+  return tour.steps.find((step) => step.id === ref || step.id.startsWith(ref)) ?? null;
+}
+
+export function resolveStepId(tour: Tour, ref: string): string {
+  if (ref === 'intro' || ref === '0') return 'intro';
+  const step = findStep(tour, ref);
+  if (!step) throw new Error(`Step not found: ${ref}`);
+  return step.id;
+}
+
+async function codeAnchor(root: string, tour: Tour, filePath: string, start?: number, end?: number): Promise<Partial<TourStep>> {
+  const startLine = start ?? 1;
+  const endLine = end ?? startLine;
+  if (!Number.isInteger(startLine) || !Number.isInteger(endLine) || startLine < 1 || endLine < startLine) throw new Error('Invalid line range');
+  const source = await loadFileSource(root, parseTarget(tour.targetKey), filePath);
+  if (source.status === 'missing') throw new Error(`File not found in ${tour.targetKey}: ${filePath}`);
+  const last = lastLineNumber(source);
+  if (endLine > last) throw new Error(`${filePath} has ${last} lines; range ${startLine}-${endLine} is out of bounds`);
+  return { kind: 'code', filePath, startLine, endLine, anchorContent: linesInRange(source, startLine, endLine) };
 }
 
 export async function loadTourView(root: string, idOrPrefix: string): Promise<TourView> {
@@ -144,7 +176,9 @@ function hashLines(lines: DiffLine[]): string {
 
 async function readTourFile(path: string): Promise<Tour | null> {
   try {
-    return JSON.parse(await readFile(path, 'utf8')) as Tour;
+    const tour = JSON.parse(await readFile(path, 'utf8')) as Tour;
+    tour.threads ??= [];
+    return tour;
   } catch {
     return null;
   }

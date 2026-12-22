@@ -1,12 +1,14 @@
-import { ArrowLeft, ChevronLeft, ChevronRight, Focus, Loader2, Monitor, Moon, PanelLeft, Route, ScrollText, Sun } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Focus, Loader2, MessageSquare, Monitor, Moon, PanelLeft, Route, ScrollText, Sun } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { TourView } from '../../../src/shared/types.ts';
+import type { Thread, TourView } from '../../../src/shared/types.ts';
 import { Markdown, type GotoTarget } from '../components/Markdown.tsx';
 import { IconButton, Kbd } from '../components/ui.tsx';
 import { api, subscribe } from '../lib/api.ts';
 import { isTyping } from '../lib/format.ts';
 import { topOffset } from '../lib/scroll.ts';
 import { nextTheme, useTheme } from '../lib/theme.ts';
+import { ThreadActionsContext, type ThreadActions } from '../thread-actions.ts';
+import { StepComments } from './StepComments.tsx';
 import { TourStepCard } from './TourStepCard.tsx';
 
 type TourMode = 'document' | 'focus';
@@ -18,7 +20,9 @@ export function TourPage({ tourId }: { tourId: string }) {
   const [mode, setMode] = useState<TourMode>(() => (localStorage.getItem('revu-tour-mode') as TourMode | null) ?? 'document');
   const [active, setActive] = useState(() => Number(/^#step-(\d+)$/.exec(location.hash)?.[1] ?? 0));
   const [sidebarOpen, setSidebarOpen] = useState(() => localStorage.getItem('revu-sidebar') !== 'closed');
+  const [composerFor, setComposerFor] = useState<string | null>(null);
   const restored = useRef(false);
+  const reloadRef = useRef<() => Promise<unknown>>(() => Promise.resolve());
   const latest = useRef({ view, mode, active });
   latest.current = { view, mode, active };
 
@@ -37,6 +41,7 @@ export function TourPage({ tourId }: { tourId: string }) {
           setError(null);
         })
         .catch((cause: unknown) => !cancelled && setError(cause instanceof Error ? cause.message : String(cause)));
+    reloadRef.current = load;
     load();
     if (!targetKey) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -105,6 +110,10 @@ export function TourPage({ tourId }: { tourId: string }) {
         k: () => go(latest.current.active - 1),
         ArrowLeft: () => go(latest.current.active - 1),
         f: () => switchMode(latest.current.mode === 'focus' ? 'document' : 'focus'),
+        c: () => {
+          const { view: current, active: index } = latest.current;
+          setComposerFor(index === 0 ? 'intro' : (current?.tour.steps[index - 1]?.id ?? null));
+        },
         t: () => setTheme(nextTheme),
         b: () => setSidebarOpen((value) => !value),
       };
@@ -151,6 +160,46 @@ export function TourPage({ tourId }: { tourId: string }) {
     return `/?${params}#${encodeURIComponent(path)}`;
   }
 
+  const threadActionsRef = useRef<ThreadActions | null>(null);
+  threadActionsRef.current ??= createThreadActions();
+  const threadsByStep = new Map<string, Thread[]>();
+  for (const thread of view?.tour.threads ?? []) {
+    const key = thread.stepId ?? 'intro';
+    threadsByStep.set(key, [...(threadsByStep.get(key) ?? []), thread]);
+  }
+  const openCount = (stepId: string) => (threadsByStep.get(stepId) ?? []).filter((thread) => thread.status === 'open').length;
+
+  function createThreadActions(): ThreadActions {
+    const threads = api.tourThreads(tourId);
+    const mutate = async <T,>(operation: Promise<T>) => {
+      try {
+        return await operation;
+      } finally {
+        await reloadRef.current();
+      }
+    };
+    return {
+      reply: (threadId, body, reopen) => mutate(threads.reply(threadId, body, reopen)),
+      setStatus: (threadId, status) => mutate(threads.setStatus(threadId, status)),
+      editComment: (threadId, commentId, body) => mutate(threads.editComment(threadId, commentId, body)),
+      deleteComment: (threadId, commentId) => mutate(threads.deleteComment(threadId, commentId)),
+    };
+  }
+
+  function stepComments(stepId: string) {
+    return (
+      <StepComments
+        threads={threadsByStep.get(stepId) ?? []}
+        composing={composerFor === stepId}
+        onCompose={(open) => setComposerFor(open ? stepId : null)}
+        onCreate={async (body) => {
+          await api.tourThreads(tourId).create(stepId, body);
+          await reloadRef.current();
+        }}
+      />
+    );
+  }
+
   const ThemeIcon = theme === 'system' ? Monitor : theme === 'light' ? Sun : Moon;
   const backParams = new URLSearchParams();
   if (targetKey && targetKey !== 'work') backParams.set('target', targetKey);
@@ -163,6 +212,7 @@ export function TourPage({ tourId }: { tourId: string }) {
       </div>
       <h1 className="mb-3 text-[22px] font-semibold tracking-tight">{view.tour.title}</h1>
       {view.tour.body.trim() ? <Markdown onGoto={handleGoto}>{view.tour.body}</Markdown> : null}
+      <div className="-mx-6 mt-4 -mb-5">{stepComments('intro')}</div>
     </article>
   );
 
@@ -179,12 +229,13 @@ export function TourPage({ tourId }: { tourId: string }) {
         onGoto={handleGoto}
         onOpenInEditor={openInEditor}
         reviewUrl={reviewUrl}
+        footer={stepComments(step.id)}
       />
     );
   };
 
   return (
-    <>
+    <ThreadActionsContext.Provider value={threadActionsRef.current}>
       <header className="sticky top-0 z-30 flex h-[var(--topbar-h)] items-center gap-3 border-b border-line bg-surface/95 px-3 backdrop-blur-md">
         <IconButton label="Toggle sidebar (b)" active={sidebarOpen} onClick={() => setSidebarOpen((value) => !value)}>
           <PanelLeft className="size-4" />
@@ -235,7 +286,7 @@ export function TourPage({ tourId }: { tourId: string }) {
       <div className="flex">
         {sidebarOpen && view && (
           <aside className="sticky top-[var(--topbar-h)] h-[calc(100vh-var(--topbar-h))] w-[300px] shrink-0 overflow-y-auto border-r border-line bg-surface p-2 scrollbar-thin">
-            <StepLink index={0} active={active === 0} title="Introduction" onClick={() => go(0)} />
+            <StepLink index={0} active={active === 0} title="Introduction" comments={openCount('intro')} onClick={() => go(0)} />
             {steps.map((step, index) => (
               <StepLink
                 key={step.id}
@@ -243,6 +294,7 @@ export function TourPage({ tourId }: { tourId: string }) {
                 active={active === index + 1}
                 title={step.title}
                 subtitle={step.filePath ? `${step.filePath.split('/').pop()}:${step.startLine}` : 'Note'}
+                comments={openCount(step.id)}
                 onClick={() => go(index + 1)}
               />
             ))}
@@ -290,7 +342,7 @@ export function TourPage({ tourId }: { tourId: string }) {
           )}
         </main>
       </div>
-    </>
+    </ThreadActionsContext.Provider>
   );
 }
 
@@ -313,7 +365,7 @@ function ModeButton({ active, label, onClick, children }: { active: boolean; lab
   );
 }
 
-function StepLink({ index, active, title, subtitle, onClick }: { index: number; active: boolean; title: string; subtitle?: string; onClick: () => void }) {
+function StepLink({ index, active, title, subtitle, comments, onClick }: { index: number; active: boolean; title: string; subtitle?: string; comments: number; onClick: () => void }) {
   return (
     <button
       type="button"
@@ -329,6 +381,12 @@ function StepLink({ index, active, title, subtitle, onClick }: { index: number; 
         <span className={`block text-[12.5px] leading-snug ${active ? 'font-medium text-fg' : 'text-fg-muted'}`}>{title}</span>
         {subtitle && <span className="block truncate font-mono text-[11px] text-fg-subtle">{subtitle}</span>}
       </span>
+      {comments > 0 && (
+        <span className="ml-auto flex shrink-0 items-center gap-0.5 text-[11px] font-medium text-accent">
+          <MessageSquare className="size-3" />
+          {comments}
+        </span>
+      )}
     </button>
   );
 }
