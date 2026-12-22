@@ -1,28 +1,24 @@
 ---
 name: revu-diff
-description: Open the revu diff viewer in the browser to see your changes
+description: Open the revu review UI in the browser for the current repository's changes
 user-invocable: true
 ---
 
-# Revu Diff Skill
+# revu-diff
 
-You are opening the revu diff viewer so the user can see their changes in the browser.
+Opens revu so the user can review changes and leave comments in the browser.
 
 ## Arguments
 
-- `ref` (optional): Git ref to diff (e.g. `main..feature`, `HEAD~3`) or a GitHub PR URL (e.g. `https://github.com/owner/repo/pull/123`). Defaults to working tree changes.
+- `ref` (optional): what to compare: `main`, `HEAD~3`, `main..feature`, `staged`, `unstaged`. Defaults to uncommitted changes.
 
-## Instructions
+## Steps
 
-1. Check that `revu` is available: run `which revu`. If not found, tell the user to run `pnpm install && pnpm build && npm link` in `~/Documents/sources/revu`.
-2. Run `revu <ref>` (or just `revu` if no ref) using the Bash tool with `run_in_background: true`:
-   - The CLI handles everything: if an instance is already running for this repo it reuses it and opens the browser, otherwise it starts a new server and opens the browser.
-   - Do NOT use `&` or `--quiet` — let the Bash tool handle backgrounding.
-3. Wait 2 seconds, then run `revu list --json` to get the port.
-4. Tell the user revu is running. Print the URL and keep it short — don't show session IDs, hashes, or other internals. Example:
+1. Run `which revu`. If it is missing, tell the user to run `pnpm install && pnpm build && npm link` in `~/Documents/sources/revu` and stop.
+2. Start or reuse the server with the Bash tool and `run_in_background: true`: `revu <ref>`, or plain `revu` without a ref. Don't append `&`. If a server already runs for this repo, the command switches it to the ref and opens the browser.
+3. After about 2 seconds, run `revu list --json` and take the `url` of the entry whose `repoRoot` is this repository.
+4. Reply briefly with the URL and the next steps, for example:
 
-   > Revu is running at http://localhost:5491
+   > revu is open at http://localhost:5491
    >
-   > When you're ready:
-   > - Leave comments on the diff in your browser, then run **/revu-resolve** to fix them
-   > - Or run **/revu-review** to get an AI code review
+   > Comment in the browser, then run **/revu-resolve** to address the comments, or **/revu-review** for an agent review.

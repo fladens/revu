@@ -66,3 +66,7 @@ revu --no-open        # API on :5491
 pnpm dev:web          # Vite on :5173 with /api proxied to :5491
 pnpm typecheck && pnpm test
 ```
+
+## License
+
+MIT
