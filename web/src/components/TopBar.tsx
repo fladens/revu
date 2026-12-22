@@ -1,4 +1,4 @@
-import { ChevronDown, Columns2, GitBranch, Keyboard, Monitor, Moon, PanelLeft, Rows2, Sun } from 'lucide-react';
+import { ChevronDown, ChevronUp, Columns2, GitBranch, Keyboard, Monitor, Moon, PanelLeft, Rows2, Sun } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { SessionState, TargetSuggestion } from '../../../src/shared/types.ts';
 import { api } from '../lib/api.ts';
@@ -14,12 +14,14 @@ interface TopBarProps {
   theme: ThemePreference;
   sidebarOpen: boolean;
   openThreads: number;
+  threadPosition: number;
   onTargetChange: (target: string) => void;
   onViewModeChange: (mode: ViewMode) => void;
   onThemeChange: (theme: ThemePreference) => void;
   onToggleSidebar: () => void;
   onShowShortcuts: () => void;
-  onJumpToThread: () => void;
+  onPreviousThread: () => void;
+  onNextThread: () => void;
 }
 
 export function TopBar(props: TopBarProps) {
@@ -60,14 +62,17 @@ export function TopBar(props: TopBarProps) {
           </span>
         )}
         {openThreads > 0 && (
-          <button
-            type="button"
-            onClick={props.onJumpToThread}
-            title="Jump to next open comment (n)"
-            className="inline-flex h-7 items-center gap-1.5 rounded-full bg-accent-soft px-2.5 text-[12px] font-medium text-accent hover:brightness-110"
-          >
-            {openThreads} open {openThreads === 1 ? 'comment' : 'comments'}
-          </button>
+          <div className="inline-flex h-7 items-center rounded-full bg-accent-soft text-[12px] font-medium text-accent">
+            <button type="button" onClick={props.onPreviousThread} title="Previous open comment (p)" aria-label="Previous open comment" className="flex h-full items-center rounded-l-full pr-1 pl-2 hover:bg-accent/15">
+              <ChevronUp className="size-3.5" />
+            </button>
+            <button type="button" onClick={props.onNextThread} title="Next open comment (n)" className="h-full px-1 tabular-nums hover:underline">
+              {props.threadPosition > 0 ? `${props.threadPosition} / ${openThreads}` : openThreads} open {openThreads === 1 ? 'comment' : 'comments'}
+            </button>
+            <button type="button" onClick={props.onNextThread} title="Next open comment (n)" aria-label="Next open comment" className="flex h-full items-center rounded-r-full pr-2 pl-1 hover:bg-accent/15">
+              <ChevronDown className="size-3.5" />
+            </button>
+          </div>
         )}
         <div className="flex rounded-lg border border-line bg-surface-2 p-0.5">
           <SegmentButton active={viewMode === 'split'} label="Split view (s)" onClick={() => props.onViewModeChange('split')}>

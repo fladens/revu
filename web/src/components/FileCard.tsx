@@ -161,7 +161,15 @@ export const FileCard = memo(function FileCard({ file, viewed, collapsed, viewMo
         </IconButton>
         <ChangeStats additions={file.additions} deletions={file.deletions} />
         {viewed === 'changed' && <span className="shrink-0 rounded-full bg-warn-soft px-2 py-0.5 text-[11.5px] font-medium text-warn">Changed since viewed</span>}
-        {openCount > 0 && collapsed && <span className="shrink-0 rounded-full bg-accent-soft px-2 py-0.5 text-[11.5px] font-medium text-accent">{openCount} open</span>}
+        {openCount > 0 && collapsed && (
+          <button
+            type="button"
+            onClick={() => actions.revealFileThreads(file.path)}
+            className="shrink-0 rounded-full bg-accent-soft px-2 py-0.5 text-[11.5px] font-medium text-accent hover:brightness-110"
+          >
+            {openCount} open
+          </button>
+        )}
         <div className="ml-auto flex shrink-0 items-center gap-0.5">
           <IconButton label="Comment on file" onClick={() => setFileComposer(true)}>
             <MessageSquarePlus className="size-4" />

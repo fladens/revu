@@ -32,7 +32,7 @@ export function ThreadView({ thread, label, outdated }: ThreadViewProps) {
     return (
       <button
         type="button"
-        data-thread={thread.status}
+        data-thread-id={thread.id}
         onClick={() => setExpanded(true)}
         className="flex w-full items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-left font-sans text-[12.5px] text-fg-muted shadow-xs hover:bg-surface-2"
       >
@@ -48,7 +48,7 @@ export function ThreadView({ thread, label, outdated }: ThreadViewProps) {
   }
 
   return (
-    <div data-thread={thread.status} className={`overflow-hidden rounded-lg border bg-surface font-sans shadow-sm ${isOpen ? 'border-line-strong' : 'border-line'}`}>
+    <div data-thread-id={thread.id} className={`overflow-hidden rounded-lg border bg-surface font-sans shadow-sm ${isOpen ? 'border-line-strong' : 'border-line'}`}>
       {(label || !isOpen || outdated || severity) && (
         <div className="flex items-center gap-2 border-b border-line bg-surface-2/60 px-3 py-1.5 text-[12px] text-fg-muted">
           {!isOpen && (

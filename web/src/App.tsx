@@ -12,9 +12,9 @@ import { TopBar, type ThemePreference } from './components/TopBar.tsx';
 import { Button } from './components/ui.tsx';
 import { ReviewContext, type ReviewActions, type ReviewContextValue } from './context.ts';
 import { api, subscribe } from './lib/api.ts';
-import { fileDomId, isTyping } from './lib/format.ts';
-
-const FILE_HEADER_HEIGHT = 44;
+import { isTyping } from './lib/format.ts';
+import { isFileHeaderAtTop, preserveScroll, scrollToFile, scrollToThread, topOffset } from './lib/scroll.ts';
+import { orderedOpenThreads } from './lib/threads.ts';
 
 export function App() {
   const [target, setTarget] = useState(() => new URLSearchParams(location.search).get('target') || 'work');
@@ -27,15 +27,17 @@ export function App() {
   const [activePath, setActivePath] = useState<string | null>(null);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [generalComposer, setGeneralComposer] = useState(false);
+  const [threadCursor, setThreadCursor] = useState<{ id: string; index: number } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const restoredScroll = useRef(false);
   const threadCache = useRef(new Map<string, { signature: string; threads: Thread[] }>());
 
-  const latest = useRef({ session, target, collapseOverrides, activePath });
-  latest.current = { session, target, collapseOverrides, activePath };
+  const latest = useRef({ session, target, collapseOverrides, activePath, threadCursor });
+  latest.current = { session, target, collapseOverrides, activePath, threadCursor };
 
   const files = session?.files ?? [];
-  const openThreads = session?.threads.filter((thread) => thread.status === 'open') ?? [];
+  const openThreads = session ? orderedOpenThreads(session) : [];
+  const cursorPosition = threadCursor ? openThreads.findIndex((thread) => thread.id === threadCursor.id) + 1 : 0;
   const openCounts = new Map<string, number>();
   for (const thread of openThreads) if (thread.filePath) openCounts.set(thread.filePath, (openCounts.get(thread.filePath) ?? 0) + 1);
   const filePaths = new Set(files.map((file) => file.path));
@@ -142,8 +144,8 @@ export function App() {
           const previous = ordered[Math.max(isFileHeaderAtTop(active) ? index - 1 : index, 0)];
           if (previous) scrollToFile(previous.path);
         },
-        n: () => jumpToThread(1),
-        p: () => jumpToThread(-1),
+        n: () => navigateThreads(1),
+        p: () => navigateThreads(-1),
         r: () => activeFile && actionsRef.current?.toggleViewed(activeFile),
         x: () => activeFile && actionsRef.current?.toggleCollapsed(activeFile.path),
         X: () => toggleCollapseAll(),
@@ -187,11 +189,18 @@ export function App() {
       deleteComment: (threadId, commentId) => mutate(api.deleteComment(latest.current.target, threadId, commentId)),
       loadFullFile: (file) => api.fullFile(latest.current.target, file),
       openInEditor: (path, line) => void api.openInEditor(latest.current.target, path, line),
+      revealThread: (threadId) => revealThread(threadId),
+      revealFileThreads: (path) => {
+        const current = latest.current.session;
+        const first = current && orderedOpenThreads(current).find((thread) => thread.filePath === path);
+        if (first) revealThread(first.id);
+      },
       toggleViewed: (file) => {
         const current = latest.current.session;
         if (!current) return;
         const markViewed = current.viewed[file.path] !== 'viewed';
-        preserveScroll(file.path, markViewed, () => {
+        preserveScroll(file.path, markViewed, () =>
+          flushSync(() => {
           setSession((previous) => {
             if (!previous) return previous;
             const viewed = { ...previous.viewed };
@@ -200,16 +209,48 @@ export function App() {
             return { ...previous, viewed };
           });
           setCollapseOverrides(({ [file.path]: _removed, ...rest }) => rest);
-        });
+          }),
+        );
         api.setViewed(latest.current.target, file.path, file.hash, markViewed).catch(reload);
       },
       toggleCollapsed: (path) => {
         const { session: current, collapseOverrides: overrides } = latest.current;
         if (!current) return;
         const collapse = !(overrides[path] ?? current.viewed[path] === 'viewed');
-        preserveScroll(path, collapse, () => setCollapseOverrides((previous) => ({ ...previous, [path]: collapse })));
+        preserveScroll(path, collapse, () => flushSync(() => setCollapseOverrides((previous) => ({ ...previous, [path]: collapse }))));
       },
     };
+  }
+
+  function revealThread(threadId: string) {
+    const current = latest.current.session;
+    const thread = current?.threads.find((candidate) => candidate.id === threadId);
+    if (!current || !thread) return;
+    const index = orderedOpenThreads(current).findIndex((candidate) => candidate.id === threadId);
+    setThreadCursor({ id: threadId, index: Math.max(index, 0) });
+    const path = thread.filePath;
+    if (path && current.files.some((file) => file.path === path)) {
+      flushSync(() => setCollapseOverrides((previous) => (previous[path] === false ? previous : { ...previous, [path]: false })));
+    }
+    if (!scrollToThread(threadId)) requestAnimationFrame(() => scrollToThread(threadId));
+  }
+
+  function navigateThreads(direction: 1 | -1) {
+    const { session: current, threadCursor: cursor, activePath: active } = latest.current;
+    if (!current) return;
+    const list = orderedOpenThreads(current);
+    if (!list.length) return;
+    let index: number;
+    if (cursor) {
+      const position = list.findIndex((thread) => thread.id === cursor.id);
+      index = position === -1 ? (direction === 1 ? cursor.index : cursor.index - 1) : position + direction;
+    } else {
+      const activeIndex = current.files.findIndex((file) => file.path === active);
+      const fileIndexOf = (thread: Thread) => current.files.findIndex((file) => file.path === thread.filePath);
+      const ahead = list.findIndex((thread) => fileIndexOf(thread) >= activeIndex);
+      index = direction === 1 ? Math.max(ahead, 0) : ahead > 0 ? ahead - 1 : list.length - 1;
+    }
+    revealThread(list[(index + list.length) % list.length].id);
   }
 
   function toggleCollapseAll() {
@@ -237,6 +278,7 @@ export function App() {
     history.pushState(null, '', `?${params}`);
     restoredScroll.current = true;
     setCollapseOverrides({});
+    setThreadCursor(null);
     setSession(null);
     setTarget(next);
     window.scrollTo({ top: 0 });
@@ -251,16 +293,18 @@ export function App() {
         theme={theme}
         sidebarOpen={sidebarOpen}
         openThreads={openThreads.length}
+        threadPosition={cursorPosition}
         onTargetChange={changeTarget}
         onViewModeChange={setViewMode}
         onThemeChange={setTheme}
         onToggleSidebar={() => setSidebarOpen((value) => !value)}
         onShowShortcuts={() => setShowShortcuts(true)}
-        onJumpToThread={() => jumpToThread(1)}
+        onPreviousThread={() => navigateThreads(-1)}
+        onNextThread={() => navigateThreads(1)}
       />
       <div className="flex">
         {sidebarOpen && session && session.files.length > 0 && (
-          <Sidebar files={files} viewed={session.viewed} openCounts={openCounts} activePath={activePath} searchRef={searchRef} onSelect={(path) => scrollToFile(path)} />
+          <Sidebar files={files} viewed={session.viewed} openCounts={openCounts} activePath={activePath} searchRef={searchRef} onSelect={(path) => scrollToFile(path)} onSelectComments={(path) => actionsRef.current?.revealFileThreads(path)} />
         )}
         <main className="min-w-0 flex-1 px-5 pt-4">
           {error && <div className="mb-3 rounded-lg border border-deleted/30 bg-deleted/10 px-4 py-3 text-[13px] text-deleted">{error}</div>}
@@ -351,55 +395,3 @@ function initialViewMode(): ViewMode {
   if (fromUrl === 'split' || fromUrl === 'unified') return fromUrl;
   return (localStorage.getItem('revu-view') as ViewMode | null) ?? 'split';
 }
-
-function topOffset(): number {
-  return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--topbar-h')) || 52;
-}
-
-function fileElement(path: string): HTMLElement | null {
-  return document.getElementById(fileDomId(path));
-}
-
-function isFileHeaderAtTop(path: string | null): boolean {
-  const element = path ? fileElement(path) : null;
-  return Boolean(element && Math.abs(element.getBoundingClientRect().top - topOffset()) < 12);
-}
-
-function scrollToFile(path: string, flash = true): void {
-  const element = fileElement(path);
-  if (!element) return;
-  window.scrollTo({ top: element.getBoundingClientRect().top + window.scrollY - topOffset() - 8 + 1, behavior: 'instant' });
-  if (flash) {
-    element.classList.remove('flash');
-    void element.offsetWidth;
-    element.classList.add('flash');
-  }
-}
-
-function preserveScroll(path: string, collapsing: boolean, update: () => void): void {
-  const element = fileElement(path);
-  const top = element?.getBoundingClientRect().top ?? 0;
-  const headerStuck = Boolean(element && top < topOffset() - 1);
-  flushSync(update);
-  if (!element) return;
-  if (collapsing && headerStuck) {
-    window.scrollTo({ top: element.getBoundingClientRect().top + window.scrollY - topOffset() - 8, behavior: 'instant' });
-  } else {
-    const drift = element.getBoundingClientRect().top - top;
-    if (Math.abs(drift) > 1) window.scrollBy({ top: drift, behavior: 'instant' });
-  }
-}
-
-function jumpToThread(direction: 1 | -1): void {
-  const threads = [...document.querySelectorAll<HTMLElement>('[data-thread="open"]')];
-  if (!threads.length) return;
-  const offset = topOffset() + FILE_HEADER_HEIGHT + 12;
-  const positions = threads.map((element) => element.getBoundingClientRect().top - offset);
-  const index = direction === 1 ? positions.findIndex((position) => position > 4) : positions.findLastIndex((position) => position < -4);
-  const target = threads[index === -1 ? (direction === 1 ? 0 : threads.length - 1) : index];
-  window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - offset, behavior: 'instant' });
-  target.classList.remove('flash');
-  void target.offsetWidth;
-  target.classList.add('flash');
-}
-

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { revealIfNeeded } from '../lib/scroll.ts';
 import { Button } from './ui.tsx';
 
 interface ComposerProps {
@@ -16,11 +17,13 @@ export function Composer({ placeholder = 'Leave a comment', submitLabel = 'Comme
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const container = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!autoFocus || !textarea.current) return;
     textarea.current.focus({ preventScroll: true });
     textarea.current.setSelectionRange(textarea.current.value.length, textarea.current.value.length);
+    requestAnimationFrame(() => container.current && revealIfNeeded(container.current));
   }, [autoFocus]);
 
   useEffect(() => {
@@ -45,7 +48,7 @@ export function Composer({ placeholder = 'Leave a comment', submitLabel = 'Comme
   }
 
   return (
-    <div className="rounded-lg border border-line bg-surface shadow-xs focus-within:border-accent/60 focus-within:ring-3 focus-within:ring-accent-soft">
+    <div ref={container} className="rounded-lg border border-line bg-surface shadow-xs focus-within:border-accent/60 focus-within:ring-3 focus-within:ring-accent-soft">
       <textarea
         ref={textarea}
         value={body}

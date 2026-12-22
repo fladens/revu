@@ -11,9 +11,10 @@ interface SidebarProps {
   activePath: string | null;
   searchRef: React.RefObject<HTMLInputElement | null>;
   onSelect: (path: string) => void;
+  onSelectComments: (path: string) => void;
 }
 
-export function Sidebar({ files, viewed, openCounts, activePath, searchRef, onSelect }: SidebarProps) {
+export function Sidebar({ files, viewed, openCounts, activePath, searchRef, onSelect, onSelectComments }: SidebarProps) {
   const [query, setQuery] = useState('');
   const [hideViewed, setHideViewed] = useState(false);
   const [onlyCommented, setOnlyCommented] = useState(false);
@@ -66,7 +67,15 @@ export function Sidebar({ files, viewed, openCounts, activePath, searchRef, onSe
         <StatusBadge file={file} small />
         <span className={`min-w-0 flex-1 truncate ${state === 'viewed' ? 'text-fg-subtle line-through decoration-fg-subtle/40' : ''}`}>{node.name}</span>
         {open > 0 && (
-          <span className="flex shrink-0 items-center gap-0.5 text-[11px] font-medium text-accent">
+          <span
+            role="button"
+            title="Jump to open comments"
+            onClick={(event) => {
+              event.stopPropagation();
+              onSelectComments(file.path);
+            }}
+            className="flex shrink-0 items-center gap-0.5 rounded px-1 text-[11px] font-medium text-accent hover:bg-accent-soft"
+          >
             <MessageSquare className="size-3" />
             {open}
           </span>

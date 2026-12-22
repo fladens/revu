@@ -11,6 +11,8 @@ export interface ReviewActions {
   toggleViewed: (file: DiffFile) => void;
   toggleCollapsed: (path: string) => void;
   openInEditor: (path: string, line?: number) => void;
+  revealThread: (threadId: string) => void;
+  revealFileThreads: (path: string) => void;
   loadFullFile: (file: DiffFile) => Promise<DiffFile | null>;
 }
 
