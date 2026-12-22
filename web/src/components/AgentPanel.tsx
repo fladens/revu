@@ -18,6 +18,9 @@ interface AgentPanelProps {
 }
 
 const SESSION_POLL_MS = 5000;
+const DEFAULT_WIDTH = 440;
+const MIN_WIDTH = 320;
+const MIN_MAIN_WIDTH = 480;
 
 export function AgentPanel({ context, onClose, onGoto }: AgentPanelProps) {
   const [sessions, setSessions] = useState<AgentSession[] | null>(null);
@@ -30,6 +33,8 @@ export function AgentPanel({ context, onClose, onGoto }: AgentPanelProps) {
   const [error, setError] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
+  const [width, setWidth] = useState(() => clampWidth(Number(localStorage.getItem('revu-agent-width')) || DEFAULT_WIDTH));
+  const [resizing, setResizing] = useState(false);
 
   const session = sessions?.find((candidate) => candidate.pid === selectedPid) ?? sessions?.[0] ?? null;
   const pid = session?.pid ?? null;
@@ -52,6 +57,35 @@ export function AgentPanel({ context, onClose, onGoto }: AgentPanelProps) {
   useEffect(() => {
     setAttach(true);
   }, [context?.label]);
+
+  useEffect(() => {
+    localStorage.setItem('revu-agent-width', String(width));
+  }, [width]);
+
+  useEffect(() => {
+    const onResize = () => setWidth((current) => clampWidth(current));
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  function startResize(event: React.PointerEvent<HTMLDivElement>) {
+    event.preventDefault();
+    const handle = event.currentTarget;
+    const startX = event.clientX;
+    const startWidth = width;
+    handle.setPointerCapture(event.pointerId);
+    setResizing(true);
+    const onMove = (move: PointerEvent) => setWidth(clampWidth(startWidth + startX - move.clientX));
+    const onUp = () => {
+      setResizing(false);
+      handle.removeEventListener('pointermove', onMove);
+      handle.removeEventListener('pointerup', onUp);
+      handle.removeEventListener('pointercancel', onUp);
+    };
+    handle.addEventListener('pointermove', onMove);
+    handle.addEventListener('pointerup', onUp);
+    handle.addEventListener('pointercancel', onUp);
+  }
 
   useEffect(() => {
     if (pid === null) return;
@@ -108,7 +142,18 @@ export function AgentPanel({ context, onClose, onGoto }: AgentPanelProps) {
   const busy = state ? !state.idle : false;
 
   return (
-    <aside className="sticky top-[var(--topbar-h)] flex h-[calc(100vh-var(--topbar-h))] w-[440px] shrink-0 flex-col border-l border-line bg-surface">
+    <aside style={{ width }} className="sticky top-[var(--topbar-h)] flex h-[calc(100vh-var(--topbar-h))] shrink-0 flex-col border-l border-line bg-surface">
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize agent panel"
+        title="Drag to resize · double-click to reset"
+        onPointerDown={startResize}
+        onDoubleClick={() => setWidth(clampWidth(DEFAULT_WIDTH))}
+        className="group absolute inset-y-0 -left-1.5 z-20 w-3 cursor-col-resize touch-none"
+      >
+        <div className={`mx-auto h-full w-0.5 transition-colors ${resizing ? 'bg-accent' : 'group-hover:bg-accent/60'}`} />
+      </div>
       <header className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-3">
         <Bot className="size-4 text-accent" />
         {sessions && sessions.length > 1 ? (
@@ -310,6 +355,11 @@ function EmptyState() {
       <p className="text-[12px] text-fg-subtle">Already running? Use /reload in pi.</p>
     </div>
   );
+}
+
+function clampWidth(width: number): number {
+  const max = Math.max(MIN_WIDTH, window.innerWidth - MIN_MAIN_WIDTH);
+  return Math.round(Math.min(Math.max(width, MIN_WIDTH), max));
 }
 
 function sessionLabel(session: AgentSession): string {
